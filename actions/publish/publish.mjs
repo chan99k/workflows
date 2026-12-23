@@ -1,22 +1,30 @@
 import { gh, ghList } from '../../lib/gh.mjs'
-import { countBlocked, decide } from '../../lib/review.mjs'
+import { countBlocked, decide, stopNotice } from '../../lib/review.mjs'
 
-const { REPO, PR, SHA, VERDICT, BOT_LOGIN, OWNER_LOGIN, MAX_BLOCKED } = process.env
+const { REPO, PR, SHA, VERDICT, BOT_LOGIN, OWNER_LOGIN, MAX_BLOCKED, STOP_FINDINGS } = process.env
 const view = () => JSON.parse(gh(['api', `repos/${REPO}/pulls/${PR}`]))
 
 const pr = view()
+const stopFindings = Number(STOP_FINDINGS)
+const priorBlocked = countBlocked(ghList(`repos/${REPO}/pulls/${PR}/reviews`), BOT_LOGIN, stopFindings)
 const decision = decide({
   verdict: VERDICT ?? '',
   reviewedSha: SHA,
   headSha: pr.head.sha,
   files: ghList(`repos/${REPO}/pulls/${PR}/files?per_page=100`),
-  priorBlocked: countBlocked(ghList(`repos/${REPO}/pulls/${PR}/reviews`), BOT_LOGIN),
+  priorBlocked,
+  stopFindings,
   maxBlocked: Number(MAX_BLOCKED),
 })
 console.log(`result=${decision.result}`)
 if (decision.result === 'stale' || pr.state !== 'open') process.exit(0)
 
 gh(['api', `repos/${REPO}/pulls/${PR}/reviews`, '--input', '-'], JSON.stringify({ commit_id: SHA, event: 'COMMENT', body: decision.body }))
+// 중단 알림은 새 push 가 있어도 남긴다. 횟수는 이미 리뷰에 기록돼 다음 리뷰가 돌지 않는다
+if (decision.stop) {
+  const body = stopNotice({ owner: OWNER_LOGIN, rounds: priorBlocked + 1, stopFindings })
+  gh(['api', `repos/${REPO}/issues/${PR}/comments`, '--input', '-'], JSON.stringify({ body }))
+}
 
 // ready 직전에 head 를 다시 확인한다. 그 뒤의 push 는 open-pr action 이 draft 로 되돌린다
 if (view().head.sha !== SHA) process.exit(0)

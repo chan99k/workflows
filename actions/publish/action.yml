@@ -8,6 +8,7 @@ inputs:
   verdict: { required: false, default: '' }
   bot-login: { required: true }
   max-blocked: { required: true }
+  stop-findings: { required: true }
 runs:
   using: composite
   steps:
@@ -23,6 +24,7 @@ runs:
         BOT_LOGIN: ${{ inputs.bot-login }}
         OWNER_LOGIN: ${{ github.repository_owner }}
         MAX_BLOCKED: ${{ inputs.max-blocked }}
+        STOP_FINDINGS: ${{ inputs.stop-findings }}
       run: |
         set -euo pipefail
         TOKEN="$(node "$GITHUB_ACTION_PATH/../../lib/app-token.mjs")"

@@ -10,9 +10,13 @@ on:
       allowed-bot:
         type: string
         default: chan99k-agent
+      # 중단 규칙: [필수]+[적극] 이 stop-findings 건 이상으로 막힌 회차가 max-blocked 번이면 중단한다
       max-blocked:
         type: string
         default: '2'
+      stop-findings:
+        type: string
+        default: '1'
     secrets:
       GH_APP_PRIVATE_KEY:
         required: false
@@ -41,6 +45,7 @@ jobs:
           sha: ${{ github.event.workflow_run.head_sha }}
           bot-login: ${{ inputs.bot-login }}
           max-blocked: ${{ inputs.max-blocked }}
+          stop-findings: ${{ inputs.stop-findings }}
           github-token: ${{ github.token }}
 
   # 모델이 도는 job. 쓰기 토큰이 없다
@@ -105,3 +110,4 @@ jobs:
           verdict: ${{ needs.review.outputs.verdict }}
           bot-login: ${{ inputs.bot-login }}
           max-blocked: ${{ inputs.max-blocked }}
+          stop-findings: ${{ inputs.stop-findings }}
