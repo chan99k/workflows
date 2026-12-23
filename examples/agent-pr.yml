@@ -1,4 +1,4 @@
-# 등록 레포의 .github/workflows/agent-pr.yml. <SHA> 는 workflows 의 commit 으로 고정한다
+# 등록 레포의 .github/workflows/agent-pr.yml. workflows 의 main 을 호출한다(공개하면 tag 나 SHA 로 고정)
 name: agent-pr
 on:
   push:
@@ -7,6 +7,6 @@ permissions:
   contents: read
 jobs:
   call:
-    uses: chan99k/workflows/.github/workflows/agent-pr.yml@<SHA>
+    uses: chan99k/workflows/.github/workflows/agent-pr.yml@main
     secrets:
       GH_APP_PRIVATE_KEY: ${{ secrets.GH_APP_PRIVATE_KEY }}
