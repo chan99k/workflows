@@ -1,4 +1,4 @@
-# infra-workflows
+# workflows
 
 등록한 레포에서만 동작하는 GitHub Actions 재사용 workflow.
 
