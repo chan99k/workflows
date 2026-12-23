@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { countBlocked, decide, parseVerdict, protectedPaths, selectPr } from '../lib/review.mjs'
+import { countBlocked, decide, parseVerdict, positiveInt, protectedPaths, selectPr, stopNotice } from '../lib/review.mjs'
 
 const finding = (tag) => ({ tag, file: 'a.py', line: 3, message: '지적', basis: '근거' })
 const verdict = (...tags) => JSON.stringify({ findings: tags.map(finding) })
@@ -77,4 +77,38 @@ test('같은 레포, 같은 SHA, bot 이 연 열린 PR 만 고름', () => {
   for (const bad of [{ state: 'closed' }, { user: { login: 'x' } }, { base: { ref: 'dev' } }, { head: { sha: 'abc', repo: { full_name: 'f/r' } } }, { head: { sha: 'zzz', repo: { full_name: 'o/r' } } }]) {
     assert.equal(selectPr([{ ...pr, ...bad }], want), null)
   }
+})
+
+test('두 번째로 센 회차는 중단, 첫 번째와 통과는 중단 아님', () => {
+  assert.equal(decide({ ...base, verdict: verdict('필수') }).stop, false)
+  assert.equal(decide({ ...base, verdict: verdict('필수'), priorBlocked: 1 }).stop, true)
+  assert.equal(decide({ ...base, verdict: verdict('적극'), priorBlocked: 1 }).stop, false)
+})
+
+test('n=2 면 [필수]+[적극] 2건 이상인 막힘만 센다', () => {
+  const one = decide({ ...base, verdict: verdict('필수', '제안'), priorBlocked: 1, stopFindings: 2 })
+  assert.deepEqual([one.result, one.stop, one.requestOwner], ['blocked', false, false])
+  const two = decide({ ...base, verdict: verdict('필수', '적극'), priorBlocked: 1, stopFindings: 2 })
+  assert.deepEqual([two.stop, two.requestOwner], [true, true])
+  const posted = [one, two].map((d, i) => ({ user: { login: 'bot[bot]' }, body: d.body.replace('sha=abc', `sha=abc${i}`) }))
+  assert.equal(countBlocked(posted, 'bot[bot]'), 2)
+  assert.equal(countBlocked(posted, 'bot[bot]', 2), 1)
+})
+
+test('중단 알림은 소유자를 부르고 기계가 읽는 표시를 남긴다', () => {
+  const text = stopNotice({ owner: 'chan99k', rounds: 2, stopFindings: 1 })
+  assert.ok(text.startsWith('<!-- agent-stop -->'))
+  assert.ok(text.includes('@chan99k'))
+  assert.ok(text.includes('2번'))
+})
+
+test('같은 SHA 를 다시 돌릴 때 그 SHA 의 이전 리뷰는 앞선 회차로 세지 않음', () => {
+  const posted = { user: { login: 'bot[bot]' }, body: decide({ ...base, verdict: verdict('필수') }).body }
+  assert.equal(countBlocked([posted], 'bot[bot]', 1, 'abc'), 0)
+  assert.equal(countBlocked([posted], 'bot[bot]', 1, 'abd'), 1)
+})
+
+test('중단 값이 1 이상의 정수가 아니면 조용히 상한이 풀리지 않고 실패', () => {
+  assert.equal(positiveInt('2', 'max-blocked'), 2)
+  for (const bad of ['', 'two', '0', '1.5', undefined]) assert.throws(() => positiveInt(bad, 'stop-findings'), /stop-findings/)
 })
