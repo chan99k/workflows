@@ -17,6 +17,22 @@ test 성공      -> agent-review: context -> review(모델, 읽기 전용) -> pu
 | `.github`, `.claude`, `CLAUDE.md`, `.mcp.json` 변경 | draft 유지, 소유자에게 요청 |
 | 판정 없음, 형식 오류, 비밀값 모양 | draft 유지, 소유자에게 요청 |
 
+## 리뷰 기준
+
+review 직전에 공개 레포 `chan99k/dotfiles` 의 `.claude/skills/review-lens` 를 고정 commit 으로 받아 그대로 읽는다. 기준을 바꾸면 workflow 의 `ref` 를 올린다. 레포별 규칙은 등록 레포 기본 브랜치의 `.claude/review-lenses.md`.
+
+## 지적별 기록
+
+리뷰의 지적에는 `commit-순번` 번호가 붙는다. 소유자가 PR 댓글에 한 줄씩 남긴다.
+
+```
+abcdef0-1 받음
+abcdef0-2 반려: 의도한 동작
+abcdef0-3 뒤집음
+```
+
+반려는 이유가 있어야 센다. 집계: `node scripts/tally.mjs <owner/repo>` (PR 수, 지적, 받음, 반려, 뒤집음, 미기록, 막은 횟수)
+
 ## 등록
 
 1. 레포 변수 `AGENT_REVIEW_ENABLED=true`

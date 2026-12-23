@@ -63,6 +63,14 @@ jobs:
           path: pr-head
           fetch-depth: 0
           persist-credentials: false
+      # 리뷰 기준의 원본. 고정 commit 이라 dotfiles 가 바뀌어도 여기서 올리기 전에는 그대로다
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: chan99k/dotfiles
+          ref: 8db9b08e207e59037335735abee07d58176c5844
+          path: agent-review-lens-src
+          sparse-checkout: .claude/skills/review-lens
+          persist-credentials: false
       - id: prepare
         uses: $/actions/prepare
         with:

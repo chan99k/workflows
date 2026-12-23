@@ -14,6 +14,9 @@ runs:
         BASE: ${{ inputs.base }}
       run: |
         set -euo pipefail
+        # .claude 아래에 두면 지시 파일로 실릴 수 있어 옮긴다
+        mv agent-review-lens-src/.claude/skills/review-lens agent-review-lens
+        test -f agent-review-lens/SKILL.md
         git -C pr-head diff --no-ext-diff --no-textconv "origin/$BASE...HEAD" > review.diff
         # 링크를 따라 작업 폴더 밖을 읽거나, PR 의 지시 파일이 자동으로 실리는 것을 막는다
         find pr-head -type l -delete
