@@ -1,11 +1,11 @@
 import { gh, ghList } from '../../lib/gh.mjs'
-import { countBlocked, decide, stopNotice } from '../../lib/review.mjs'
+import { countBlocked, decide, positiveInt, stopNotice } from '../../lib/review.mjs'
 
 const { REPO, PR, SHA, VERDICT, BOT_LOGIN, OWNER_LOGIN, MAX_BLOCKED, STOP_FINDINGS } = process.env
 const view = () => JSON.parse(gh(['api', `repos/${REPO}/pulls/${PR}`]))
 
 const pr = view()
-const stopFindings = Number(STOP_FINDINGS)
+const stopFindings = positiveInt(STOP_FINDINGS, 'stop-findings')
 const priorBlocked = countBlocked(ghList(`repos/${REPO}/pulls/${PR}/reviews`), BOT_LOGIN, stopFindings, SHA)
 const decision = decide({
   verdict: VERDICT ?? '',
@@ -14,12 +14,12 @@ const decision = decide({
   files: ghList(`repos/${REPO}/pulls/${PR}/files?per_page=100`),
   priorBlocked,
   stopFindings,
-  maxBlocked: Number(MAX_BLOCKED),
+  maxBlocked: positiveInt(MAX_BLOCKED, 'max-blocked'),
 })
 console.log(`result=${decision.result}`)
 if (decision.result === 'stale' || pr.state !== 'open') process.exit(0)
 
-// 중단 알림은 새 push 가 있어도 남긴다. 리뷰보다 먼저 올린다. 리뷰가 올라가면 회차가 차서 다음 실행이 건너뛰므로,
+// 중단 알림은 게시 직전까지 head 가 그대로일 때만 남긴다(stale 은 위에서 끝난다). 리뷰보다 먼저 올린다. 리뷰가 올라가면 회차가 차서 다음 실행이 건너뛰므로,
 // 알림이 실패했을 때 다시 돌려도 영영 안 나간다
 if (decision.stop) {
   const body = stopNotice({ owner: OWNER_LOGIN, rounds: priorBlocked + 1, stopFindings })

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { countBlocked, decide, parseVerdict, protectedPaths, selectPr, stopNotice } from '../lib/review.mjs'
+import { countBlocked, decide, parseVerdict, positiveInt, protectedPaths, selectPr, stopNotice } from '../lib/review.mjs'
 
 const finding = (tag) => ({ tag, file: 'a.py', line: 3, message: '지적', basis: '근거' })
 const verdict = (...tags) => JSON.stringify({ findings: tags.map(finding) })
@@ -106,4 +106,9 @@ test('같은 SHA 를 다시 돌릴 때 그 SHA 의 이전 리뷰는 앞선 회�
   const posted = { user: { login: 'bot[bot]' }, body: decide({ ...base, verdict: verdict('필수') }).body }
   assert.equal(countBlocked([posted], 'bot[bot]', 1, 'abc'), 0)
   assert.equal(countBlocked([posted], 'bot[bot]', 1, 'abd'), 1)
+})
+
+test('중단 값이 1 이상의 정수가 아니면 조용히 상한이 풀리지 않고 실패', () => {
+  assert.equal(positiveInt('2', 'max-blocked'), 2)
+  for (const bad of ['', 'two', '0', '1.5', undefined]) assert.throws(() => positiveInt(bad, 'stop-findings'), /stop-findings/)
 })
