@@ -33,6 +33,17 @@ abcdef0-3 뒤집음
 
 반려는 이유가 있어야 센다. 집계: `node scripts/tally.mjs <owner/repo>` (PR 수, 지적, 받음, 반려, 뒤집음, 미기록, 막은 횟수)
 
+## 레포 구분
+
+레포는 둘 중 하나로만 둔다. 일부만 자동이거나 로컬에서 리뷰하는 수동 방식은 두지 않는다.
+
+| 구분 | PR 작성 | 리뷰 |
+|---|---|---|
+| 등록 | App(`chan99k-agent[bot]`) | 자동 리뷰 |
+| 제외 | 일반 PR | 소유자가 직접 |
+
+`workflows`(이 레포)도 등록한다. 호출 파일 이름만 `self-agent-pr.yml`, `self-agent-review.yml` 이다. `.github` 를 바꾸는 PR 은 안전장치에 따라 draft 로 남고 리뷰 요청만 간다.
+
 ## 등록
 
 1. 레포 변수 `AGENT_REVIEW_ENABLED=true`
