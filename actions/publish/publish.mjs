@@ -6,7 +6,7 @@ const view = () => JSON.parse(gh(['api', `repos/${REPO}/pulls/${PR}`]))
 
 const pr = view()
 const stopFindings = Number(STOP_FINDINGS)
-const priorBlocked = countBlocked(ghList(`repos/${REPO}/pulls/${PR}/reviews`), BOT_LOGIN, stopFindings)
+const priorBlocked = countBlocked(ghList(`repos/${REPO}/pulls/${PR}/reviews`), BOT_LOGIN, stopFindings, SHA)
 const decision = decide({
   verdict: VERDICT ?? '',
   reviewedSha: SHA,

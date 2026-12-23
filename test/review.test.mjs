@@ -101,3 +101,9 @@ test('중단 알림은 소유자를 부르고 기계가 읽는 표시를 남긴�
   assert.ok(text.includes('@chan99k'))
   assert.ok(text.includes('2번'))
 })
+
+test('같은 SHA 를 다시 돌릴 때 그 SHA 의 이전 리뷰는 앞선 회차로 세지 않음', () => {
+  const posted = { user: { login: 'bot[bot]' }, body: decide({ ...base, verdict: verdict('필수') }).body }
+  assert.equal(countBlocked([posted], 'bot[bot]', 1, 'abc'), 0)
+  assert.equal(countBlocked([posted], 'bot[bot]', 1, 'abd'), 1)
+})
