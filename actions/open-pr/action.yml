@@ -1,0 +1,41 @@
+name: agent open-pr
+description: claude/** push 를 App 명의 draft PR 로 올린다. 열린 PR 이 ready 면 draft 로 되돌린다
+inputs:
+  app-id: { required: false, default: '' }
+  private-key: { required: false, default: '' }
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        GH_APP_ID: ${{ inputs.app-id }}
+        GH_APP_PRIVATE_KEY: ${{ inputs.private-key }}
+        GH_APP_REPO: ${{ github.repository }}
+        BRANCH: ${{ github.ref_name }}
+        COMMIT_MESSAGE: ${{ github.event.head_commit.message }}
+        OWNER_LOGIN: ${{ github.repository_owner }}
+        BASE_BRANCH: ${{ github.event.repository.default_branch }}
+      run: |
+        set -euo pipefail
+        if [ -z "$GH_APP_ID" ] || [ -z "$GH_APP_PRIVATE_KEY" ]; then
+          echo "::warning::agent-pr 환경에 GH_APP_ID 변수와 GH_APP_PRIVATE_KEY 시크릿이 없어 PR 을 열지 않았다"
+          exit 0
+        fi
+        TOKEN="$(node "$GITHUB_ACTION_PATH/../../lib/app-token.mjs")"
+        echo "::add-mask::$TOKEN"
+        export GH_TOKEN="$TOKEN" GH_REPO="$GH_APP_REPO"
+
+        read -r NUM DRAFT <<<"$(gh pr list --head "$BRANCH" --state open --json number,isDraft --jq '.[0] // empty | "\(.number) \(.isDraft)"')" || true
+        if [ -n "${NUM:-}" ]; then
+          # 새 커밋은 아직 리뷰 전이므로 ready 였다면 되돌린다
+          [ "$DRAFT" = "true" ] || gh pr ready "$NUM" --undo
+          exit 0
+        fi
+
+        # 마지막 커밋의 제목이 PR 제목, 본문이 PR 본문이다. 커밋 trailer 는 뺀다
+        work="$(mktemp -d)"
+        printf '%s' "$COMMIT_MESSAGE" | head -n 1 > "$work/title"
+        printf '%s' "$COMMIT_MESSAGE" | tail -n +3 | grep -v -E '^(Co-Authored-By|Claude-Session):' > "$work/body" || true
+        [ -s "$work/body" ] || echo "에이전트가 올린 브랜치" > "$work/body"
+        NUM="$(gh pr create --draft --base "$BASE_BRANCH" --head "$BRANCH" --title "$(cat "$work/title")" --body-file "$work/body" | grep -oE '[0-9]+$')"
+        gh pr edit "$NUM" --add-assignee "$OWNER_LOGIN" || true

@@ -1,0 +1,26 @@
+name: agent-review prepare
+description: 리뷰 지시, 판정 schema, 리뷰 대상 파일을 준비한다
+inputs:
+  base: { required: true }
+outputs:
+  prompt: { value: '${{ steps.load.outputs.prompt }}' }
+  schema: { value: '${{ steps.load.outputs.schema }}' }
+runs:
+  using: composite
+  steps:
+    - id: load
+      shell: bash
+      env:
+        BASE: ${{ inputs.base }}
+      run: |
+        set -euo pipefail
+        git -C pr-head diff --no-ext-diff --no-textconv "origin/$BASE...HEAD" > review.diff
+        # 링크를 따라 작업 폴더 밖을 읽거나, PR 의 지시 파일이 자동으로 실리는 것을 막는다
+        find pr-head -type l -delete
+        find pr-head \( -name .git -o -name .claude -o -name CLAUDE.md -o -name .mcp.json \) -prune -exec rm -rf {} +
+        {
+          echo "prompt<<AGENT_PROMPT_END"
+          cat "$GITHUB_ACTION_PATH/prompt.md"
+          echo "AGENT_PROMPT_END"
+          echo "schema=$(jq -c . "$GITHUB_ACTION_PATH/schema.json")"
+        } >> "$GITHUB_OUTPUT"

@@ -1,0 +1,25 @@
+name: agent-pr (reusable)
+
+on:
+  workflow_call:
+    secrets:
+      GH_APP_PRIVATE_KEY:
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  open-pr:
+    # 등록한 레포(호출한 레포의 변수)에서만 동작한다
+    if: vars.AGENT_REVIEW_ENABLED == 'true' && github.event.deleted == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: agent-pr
+    concurrency:
+      group: agent-pr-${{ github.ref }}
+    steps:
+      - uses: $/actions/open-pr
+        with:
+          app-id: ${{ vars.GH_APP_ID }}
+          private-key: ${{ secrets.GH_APP_PRIVATE_KEY }}

@@ -1,0 +1,22 @@
+{
+  "type": "object",
+  "required": ["findings"],
+  "additionalProperties": false,
+  "properties": {
+    "findings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["tag", "file", "message", "basis"],
+        "additionalProperties": false,
+        "properties": {
+          "tag": { "enum": ["필수", "적극", "제안", "질문", "확인"] },
+          "file": { "type": "string" },
+          "line": { "type": "integer" },
+          "message": { "type": "string" },
+          "basis": { "type": "string" }
+        }
+      }
+    }
+  }
+}

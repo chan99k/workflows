@@ -1,0 +1,23 @@
+name: agent-review context
+description: 리뷰할 PR 을 head SHA 로 찾는다
+inputs:
+  sha: { required: true }
+  bot-login: { required: true }
+  max-blocked: { required: true }
+  github-token: { required: true }
+outputs:
+  run: { value: '${{ steps.find.outputs.run }}' }
+  pr: { value: '${{ steps.find.outputs.pr }}' }
+runs:
+  using: composite
+  steps:
+    - id: find
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.github-token }}
+        REPO: ${{ github.repository }}
+        SHA: ${{ inputs.sha }}
+        BASE: ${{ github.event.repository.default_branch }}
+        BOT_LOGIN: ${{ inputs.bot-login }}
+        MAX_BLOCKED: ${{ inputs.max-blocked }}
+      run: node "$GITHUB_ACTION_PATH/context.mjs"

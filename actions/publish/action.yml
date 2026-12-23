@@ -1,0 +1,30 @@
+name: agent-review publish
+description: 판정을 리뷰로 게시하고 규칙대로 ready 와 리뷰 요청을 처리한다
+inputs:
+  app-id: { required: true }
+  private-key: { required: true }
+  pr: { required: true }
+  sha: { required: true }
+  verdict: { required: false, default: '' }
+  bot-login: { required: true }
+  max-blocked: { required: true }
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        GH_APP_ID: ${{ inputs.app-id }}
+        GH_APP_PRIVATE_KEY: ${{ inputs.private-key }}
+        GH_APP_REPO: ${{ github.repository }}
+        REPO: ${{ github.repository }}
+        PR: ${{ inputs.pr }}
+        SHA: ${{ inputs.sha }}
+        VERDICT: ${{ inputs.verdict }}
+        BOT_LOGIN: ${{ inputs.bot-login }}
+        OWNER_LOGIN: ${{ github.repository_owner }}
+        MAX_BLOCKED: ${{ inputs.max-blocked }}
+      run: |
+        set -euo pipefail
+        TOKEN="$(node "$GITHUB_ACTION_PATH/../../lib/app-token.mjs")"
+        echo "::add-mask::$TOKEN"
+        GH_TOKEN="$TOKEN" node "$GITHUB_ACTION_PATH/publish.mjs"
