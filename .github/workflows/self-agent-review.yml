@@ -1,0 +1,18 @@
+# 이 레포 자신의 호출 파일. 아래 test 는 test.yml 의 이름이다
+name: agent-review
+on:
+  workflow_run:
+    workflows: [test]
+    types: [completed]
+permissions:
+  contents: read
+  pull-requests: read
+concurrency:
+  group: agent-review-${{ github.event.workflow_run.head_branch }}
+  cancel-in-progress: true
+jobs:
+  call:
+    uses: chan99k/workflows/.github/workflows/agent-review.yml@main
+    secrets:
+      GH_APP_PRIVATE_KEY: ${{ secrets.GH_APP_PRIVATE_KEY }}
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
