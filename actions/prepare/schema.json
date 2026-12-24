@@ -1,23 +1,52 @@
 {
   "type": "object",
-  "required": ["findings"],
+  "required": [
+    "summary",
+    "findings"
+  ],
   "additionalProperties": false,
   "properties": {
+    "summary": {
+      "type": "string",
+      "maxLength": 200
+    },
     "findings": {
       "type": "array",
       "items": {
         "type": "object",
-        "required": ["tag", "file", "title", "problem", "basis"],
+        "required": [
+          "tag",
+          "file",
+          "comment",
+          "basis"
+        ],
         "additionalProperties": false,
         "properties": {
-          "tag": { "enum": ["필수", "적극", "제안", "질문", "확인"] },
-          "file": { "type": "string" },
-          "startLine": { "type": "integer" },
-          "line": { "type": "integer" },
-          "title": { "type": "string" },
-          "problem": { "type": "string" },
-          "fix": { "type": "string" },
-          "basis": { "type": "string" }
+          "tag": {
+            "enum": [
+              "필수",
+              "적극",
+              "제안",
+              "질문",
+              "확인"
+            ]
+          },
+          "file": {
+            "type": "string"
+          },
+          "startLine": {
+            "type": "integer"
+          },
+          "line": {
+            "type": "integer"
+          },
+          "comment": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "basis": {
+            "type": "string"
+          }
         }
       }
     }
