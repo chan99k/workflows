@@ -1,0 +1,40 @@
+# yaml-language-server: $schema=https://www.coderabbit.ai/integrations/schema.v2.json
+# CodeRabbit 은 참고용 리뷰어다. 통과 조건과 중단 회차에는 넣지 않는다
+language: ko-KR
+tone_instructions: 한국어로 짧게 씁니다. 문제와 영향만 말하고 고치는 방법은 한쪽으로 끌지 않습니다.
+reviews:
+  profile: chill
+  request_changes_workflow: false
+  # PR 본문은 건드리지 않는다
+  high_level_summary: false
+  # 댓글 양 줄이기
+  poem: false
+  sequence_diagrams: false
+  changed_files_summary: false
+  collapse_walkthrough: true
+  estimate_code_review_effort: false
+  in_progress_fortune: false
+  related_issues: false
+  related_prs: false
+  suggested_labels: false
+  suggested_reviewers: false
+  enable_prompt_for_ai_agents: false
+  auto_review:
+    enabled: true
+    drafts: false
+    # 처음 한 번만 자동. 다시 보려면 @coderabbitai review
+    auto_incremental_review: false
+  # CodeRabbit 이 커밋을 만드는 기능은 끈다
+  finishing_touches:
+    docstrings:
+      enabled: false
+    unit_tests:
+      enabled: false
+    simplify:
+      enabled: false
+    autofix:
+      enabled: false
+    fix_ci:
+      enabled: false
+    resolve_merge_conflict:
+      enabled: false
