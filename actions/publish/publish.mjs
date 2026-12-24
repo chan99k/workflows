@@ -40,7 +40,12 @@ if (decision.ready && pr.commits > 1 && eligible({ pr, repo: REPO, botLogin: BOT
     })
     reviewed = made.head
     decision = { ...decide({ ...input, reviewedSha: reviewed, headSha: reviewed }), ready: false, requestOwner: false }
-    rest(`repos/${REPO}/pulls/${PR}`, { body: commitBlock(pr.body ?? '', made.commits) }, 'PATCH')
+    // 본문의 커밋 목록은 덧붙이는 정보다. 실패해도 리뷰는 게시한다
+    try {
+      rest(`repos/${REPO}/pulls/${PR}`, { body: commitBlock(pr.body ?? '', made.commits) }, 'PATCH')
+    } catch (error) {
+      console.log(`::warning::PR 본문의 커밋 목록 갱신 실패: ${error.message}`)
+    }
   } catch (error) {
     if (reviewed !== SHA) throw error
     if (view().head.sha !== SHA) process.exit(0)
