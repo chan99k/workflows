@@ -28,6 +28,8 @@ on:
         required: false
       REVIEW_APP_PRIVATE_KEY:
         required: false
+      SLACK_WEBHOOK_URL:
+        required: false
 
 permissions:
   contents: read
@@ -117,6 +119,7 @@ jobs:
           private-key: ${{ secrets.GH_APP_PRIVATE_KEY }}
           review-app-id: ${{ vars.REVIEW_APP_ID }}
           review-private-key: ${{ secrets.REVIEW_APP_PRIVATE_KEY }}
+          slack-webhook-url: ${{ secrets.SLACK_WEBHOOK_URL }}
           pr: ${{ needs.context.outputs.pr }}
           mode: ${{ needs.context.outputs.mode }}
           sha: ${{ github.event.workflow_run.head_sha }}
