@@ -2,9 +2,9 @@ import { appendFileSync } from 'node:fs'
 import { shouldFix } from '../../lib/fix.mjs'
 import { gh, ghList } from '../../lib/gh.mjs'
 import { notify, slackText } from '../../lib/notify.mjs'
-import { decided, rebuttalMarker } from '../../lib/replies.mjs'
+import { rebuttalMarker } from '../../lib/replies.mjs'
 import { coAuthors, commitBlock, commitList, eligible, entangled, marker, parsePlan, recompose, recomposedHead } from '../../lib/recompose.mjs'
-import { countBlocked, decide, positiveInt, stopNotice } from '../../lib/review.mjs'
+import { countBlocked, decide, positiveInt, readiedBy, stopNotice } from '../../lib/review.mjs'
 
 const { MODE, REPO, PR, SHA, VERDICT, BOT_LOGIN, REVIEWER_LOGIN, REVIEW_TOKEN, OWNER_LOGIN, MAX_BLOCKED, STOP_FINDINGS, SLACK_WEBHOOK_URL, REVIEW_MINT_FAILED, GITHUB_OUTPUT, AUTOFIX } = process.env
 const alert = (message) => notify(SLACK_WEBHOOK_URL, slackText({ repo: REPO, pr: PR, message }))
@@ -81,9 +81,9 @@ if (REVIEW_MINT_FAILED) await alert('리뷰 App 토큰 발급에 실패해 PR �
 // 중단 알림은 게시 직전까지 head 가 그대로일 때만 남긴다(stale 은 위에서 끝난다). 리뷰보다 먼저 올린다. 리뷰가 올라가면 회차가 차서 다음 실행이 건너뛰므로,
 // 알림이 실패했을 때 다시 돌려도 영영 안 나간다
 if (decision.stop) {
-  const body = stopNotice({ owner: OWNER_LOGIN, rounds: priorBlocked + 1, stopFindings, rebuttal: MODE === 'rebuttal' })
+  const body = stopNotice({ owner: OWNER_LOGIN, rounds: priorBlocked + 1, stopFindings, rebuttal: MODE === 'rebuttal', remaining: decision.remaining })
   gh(['api', `repos/${REPO}/issues/${PR}/comments`, '--input', '-'], JSON.stringify({ body }), REVIEW_TOKEN)
-  await alert(MODE === 'rebuttal' ? '자동 작업을 중단했습니다. 답글 재리뷰에서도 [필수]가 남았습니다.' : `자동 작업을 중단했습니다. 막힌 회차 ${priorBlocked + 1}번.`)
+  await alert(MODE === 'rebuttal' ? `자동 작업을 중단했습니다. 답글 재리뷰에서도 [필수]가 남았습니다: ${decision.remaining.join(', ')}. 넘기려면 Ready for review 를 누르세요.` : `자동 작업을 중단했습니다. 막힌 회차 ${priorBlocked + 1}번.`)
 }
 // 답글 재리뷰는 head 마다 한 번이다. 표식이 그 횟수를 센다
 const post = (body, comments) => gh(['api', `repos/${REPO}/pulls/${PR}/reviews`, '--input', '-'], JSON.stringify({ commit_id: reviewed, event: 'COMMENT', body: MODE === 'rebuttal' ? `${body}\n\n${rebuttalMarker(SHA)}` : body, comments }), REVIEW_TOKEN)
@@ -102,15 +102,10 @@ if (!(decision.result === 'error' && await alert(decision.note))) {
 
 // ready 직전에 head 를 다시 확인한다. 그 뒤의 push 는 open-pr action 이 draft 로 되돌린다
 if (view().head.sha !== reviewed) process.exit(0)
-// 결정 표시는 누가 적었는지 확인할 수 없다. 그 표시가 있는 PR 이 답글 재리뷰를 통과하면 소유자에게 드러낸다
-if (MODE === 'rebuttal' && !['blocked', 'error'].includes(decision.result)) {
-  const ids = decided(ghList(`repos/${REPO}/pulls/${PR}/comments?per_page=100`), { ownerLogin: OWNER_LOGIN, reviewers })
-  if (ids.length > 0) await alert(`결정 표시가 있는 PR 이 답글 재리뷰를 통과했습니다(${ids.join(', ')}). 직접 적은 것이 아니면 확인해 주세요.`)
-}
 // ready 전환이 실패해도 리뷰 요청은 남아야 하므로 요청을 먼저 한다
 if (decision.requestOwner) gh(['pr', 'edit', PR, '--repo', REPO, '--add-reviewer', OWNER_LOGIN])
 if (decision.ready && pr.draft) gh(['pr', 'ready', PR, '--repo', REPO])
-if (!decision.ready && !pr.draft) gh(['pr', 'ready', PR, '--undo', '--repo', REPO])
+if (!decision.ready && !pr.draft && !readiedBy(ghList(`repos/${REPO}/issues/${PR}/timeline`), OWNER_LOGIN)) gh(['pr', 'ready', PR, '--undo', '--repo', REPO])
 
 // [필수]로 막혔고 중단이 아니면 구현 에이전트에게 넘긴다. 대상은 재정돈과 같다(사람이 본 적 없는 봇 PR). 커밋을 더할 뿐이라 겹침은 보지 않는다
 // 바깥 조건은 shouldFix 와 겹치지만, 해당 없을 때 커밋과 timeline 조회를 건너뛴다
