@@ -41,7 +41,9 @@ try {
   if (results.length === 0 || !CHANGES || !existsSync(CHANGES)) throw new Error('수정 모델이 결과를 내지 못했습니다')
   const changes = JSON.parse(readFileSync(CHANGES, 'utf8'))
   const fixed = results.filter((r) => r.action === 'fixed')
-  const why = fixed.length === 0 ? '모든 지적을 반려했습니다' : problem(changes)
+  // 위에 쌓인 PR 이 있으면 아래 브랜치에 커밋을 더할 때 충돌할 수 있어 올리지 않는다. 반려 답글은 그대로 단다
+  const stacked = fixed.length > 0 && ghList(`repos/${REPO}/pulls?state=open&base=${encodeURIComponent(pr.head.ref)}`).length > 0
+  const why = fixed.length === 0 ? '모든 지적을 반려했습니다' : stacked ? '이 브랜치 위에 쌓인 PR 이 있습니다' : problem(changes)
   const made = why ? null : pushFix({ rest, repo: REPO, branch: pr.head.ref, sha: SHA, changes, message: commitMessage(results) })
 
   // 줄 댓글이 있으면 그 댓글에, 없으면 PR 댓글 하나에 모아 답한다

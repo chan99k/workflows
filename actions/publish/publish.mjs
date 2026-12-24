@@ -81,9 +81,9 @@ if (REVIEW_MINT_FAILED) await alert('리뷰 App 토큰 발급에 실패해 PR �
 // 중단 알림은 게시 직전까지 head 가 그대로일 때만 남긴다(stale 은 위에서 끝난다). 리뷰보다 먼저 올린다. 리뷰가 올라가면 회차가 차서 다음 실행이 건너뛰므로,
 // 알림이 실패했을 때 다시 돌려도 영영 안 나간다
 if (decision.stop) {
-  const body = stopNotice({ owner: OWNER_LOGIN, rounds: priorBlocked + 1, stopFindings })
+  const body = stopNotice({ owner: OWNER_LOGIN, rounds: priorBlocked + 1, stopFindings, rebuttal: MODE === 'rebuttal' })
   gh(['api', `repos/${REPO}/issues/${PR}/comments`, '--input', '-'], JSON.stringify({ body }), REVIEW_TOKEN)
-  await alert(`자동 작업을 중단했습니다. 막힌 회차 ${priorBlocked + 1}번.`)
+  await alert(MODE === 'rebuttal' ? '자동 작업을 중단했습니다. 답글 재리뷰에서도 [필수]가 남았습니다.' : `자동 작업을 중단했습니다. 막힌 회차 ${priorBlocked + 1}번.`)
 }
 // 답글 재리뷰는 head 마다 한 번이다. 표식이 그 횟수를 센다
 const post = (body, comments) => gh(['api', `repos/${REPO}/pulls/${PR}/reviews`, '--input', '-'], JSON.stringify({ commit_id: reviewed, event: 'COMMENT', body: MODE === 'rebuttal' ? `${body}\n\n${rebuttalMarker(SHA)}` : body, comments }), REVIEW_TOKEN)

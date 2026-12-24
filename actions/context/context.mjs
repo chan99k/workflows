@@ -19,7 +19,9 @@ if (REPLY_TITLE) {
   const number = /^reply (\d+)$/.exec(REPLY_TITLE)?.[1]
   if (!number) done(false, 'rebuttal', undefined, '')
   const target = JSON.parse(gh(['api', `repos/${REPO}/pulls/${number}`]))
-  const due = rebuttalDue({ pr: target, repo: REPO, base: BASE, botLogin: BOT_LOGIN, ownerLogin: OWNER_LOGIN, reviewers, reviews: ghList(`repos/${REPO}/pulls/${number}/reviews`), comments: ghList(`repos/${REPO}/pulls/${number}/comments?per_page=100`) })
+  const reviews = ghList(`repos/${REPO}/pulls/${number}/reviews`)
+  // 중단 규칙에 이미 걸린 PR 은 답글로도 다시 돌지 않는다
+  const due = countBlocked(reviews, reviewers, stopFindings) < maxBlocked && rebuttalDue({ pr: target, repo: REPO, base: BASE, botLogin: BOT_LOGIN, ownerLogin: OWNER_LOGIN, reviewers, reviews, comments: ghList(`repos/${REPO}/pulls/${number}/comments?per_page=100`) })
   done(due, 'rebuttal', due ? number : undefined, target.head.sha)
 }
 
