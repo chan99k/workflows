@@ -130,6 +130,7 @@ jobs:
           bot-login: ${{ inputs.bot-login }}
           reviewer-login: ${{ inputs.reviewer-login }}
           max-blocked: ${{ inputs.max-blocked }}
+          autofix: ${{ vars.AGENT_AUTOFIX_ENABLED }}
           stop-findings: ${{ inputs.stop-findings }}
 
   # 구현 에이전트. 리뷰와 마찬가지로 쓰기 토큰이 없고, pr-head 아래 파일만 고친다

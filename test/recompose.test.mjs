@@ -21,11 +21,15 @@ test('누가 만든 커밋이든 대상이고, 목록이 모자라면 아니다'
   assert.equal(eligible({ ...target, commits: [mine] }), false)
 })
 
-test('merge 커밋이나 겹치는 PR 이 있으면 다시 쓰지 않는다', () => {
+test('merge 커밋, 위에 쌓인 PR, 커밋을 함께 가진 열린 PR 이 있으면 다시 쓰지 않는다', () => {
   const one = { parents: [{}] }
-  assert.equal(entangled({ commits: [one, one], others: [] }), null)
-  assert.ok(entangled({ commits: [one, { parents: [{}, {}] }], others: [] }))
-  assert.ok(entangled({ commits: [one], others: [7] }))
+  const own = { number: 1, state: 'open' }
+  const check = (more) => entangled({ number: 1, commits: [one, one], stacked: [], sharing: [own], ...more })
+  assert.equal(check({}), null)
+  assert.equal(check({ sharing: [own, { number: 5, state: 'closed' }] }), null)
+  assert.ok(check({ commits: [one, { parents: [{}, {}] }] }))
+  assert.match(check({ stacked: [{ number: 9, state: 'open' }] }), /#9/)
+  assert.match(check({ sharing: [own, { number: 7, state: 'open' }] }), /#7/)
 })
 
 test('사람 작성자만 공동 작성자로 한 번씩 남긴다', () => {
