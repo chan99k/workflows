@@ -44,6 +44,7 @@ const rewritable = () => {
 }
 // 자동 수정과 재정돈은 레포 변수 AGENT_AUTOFIX_ENABLED=true 일 때만 한다. 리뷰와 ready 전환은 이 값과 무관하다
 const autofix = AUTOFIX === 'true'
+if (!autofix) console.log('::notice::자동 수정과 재정돈은 꺼져 있습니다(AGENT_AUTOFIX_ENABLED 가 true 가 아님)')
 const originals = autofix && decision.ready && pr.commits > 1 ? rewritable() : null
 if (originals) {
   try {
