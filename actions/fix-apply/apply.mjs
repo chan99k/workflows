@@ -17,7 +17,10 @@ async function handOver(message) {
 }
 
 // 고친 커밋에서 test 가 실패하면 리뷰가 돌지 않으므로 여기서 알린다
+// 커밋 메시지의 표시는 누구나 넣을 수 있으므로 App 이 만든 지금의 head 일 때만 알린다
 if (MODE === 'test-failed') {
+  const head = rest(`repos/${REPO}/pulls/${PR}`)
+  if (head.state !== 'open' || head.head.sha !== SHA || rest(`repos/${REPO}/commits/${SHA}`).author?.login !== BOT_LOGIN) process.exit(0)
   await handOver('자동 수정 커밋에서 테스트가 실패했습니다. 직접 확인해 주세요.')
   process.exit(0)
 }

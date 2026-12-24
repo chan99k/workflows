@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { commitMessage, fixesLeft, isFix, parseReport, problem, pushFix, targets } from '../lib/fix.mjs'
+import { commitMessage, fixesLeft, isFix, parseReport, problem, pushFix, shouldFix, targets } from '../lib/fix.mjs'
 import { eligible } from '../lib/recompose.mjs'
 
 const file = (path, text = 'x', mode = '100644') => ({ path, mode, content: Buffer.from(text).toString('base64') })
@@ -19,9 +19,18 @@ test('대상에 없는 번호와 이유 없는 항목은 버린다', () => {
 
 test('workflow, 지시 파일, 비밀값, 링크, 상위 경로는 올리지 않는다', () => {
   assert.equal(problem([file('src/a.js')]), null)
-  for (const bad of [[], [file('.github/workflows/a.yml')], [file('a/CLAUDE.md')], [file('a', 'ghp_abcdefgh1234')], [file('../a')], [file('a/.git/config')], [file('a', 'x', '120000')]]) {
-    assert.equal(typeof problem(bad), 'string')
-  }
+  const cases = [
+    [[], /바뀐 파일이 없/],
+    [Array.from({ length: 51 }, (_, i) => file(`f${i}`)), /50개/],
+    [[file('.github/workflows/a.yml')], /workflow/],
+    [[file('a/CLAUDE.md')], /workflow/],
+    [[file('a', 'ghp_abcdefgh1234')], /비밀값/],
+    [[file('a', 'x'.repeat(1024 * 1024 + 1))], /너무 큽/],
+    [[file('../a')], /경로/],
+    [[file('a/.git/config')], /경로/],
+    [[file('a', 'x', '120000')], /파일 종류/],
+  ]
+  for (const [changes, why] of cases) assert.match(problem(changes) ?? '', why)
 })
 
 test('고친 커밋은 다시 대상이 되고 자동 수정은 상한에서 멈춘다', () => {
@@ -43,4 +52,13 @@ test('리뷰한 commit 위에 force 없이 올린다', () => {
   assert.equal(pushFix({ rest, repo: 'o/r', branch: 'feat/a b', sha: 's', changes: [file('a', 'x', '100755')], message: 'm' }), 'n')
   assert.deepEqual(calls.find((c) => c.path.endsWith('/git/commits') && c.body).body.parents, ['s'])
   assert.deepEqual(calls.at(-1), { path: 'repos/o/r/git/refs/heads/feat/a%20b', body: { sha: 'n', force: false }, method: 'PATCH' })
+})
+
+test('켜져 있고 중단이 아닌 막힌 리뷰만 구현 에이전트에게 넘긴다', () => {
+  const pr = { commits: 1, state: 'open', draft: true, user: { login: 'bot' }, head: { repo: { full_name: 'o/r' }, ref: 'feat/a', sha: 's' }, base: { ref: 'main' } }
+  const base = { autofix: true, decision: { result: 'blocked', stop: false }, maxBlocked: 2, pr, repo: 'o/r', botLogin: 'bot', sha: 's', timeline: [], commits: [{ commit: { message: 'm' } }] }
+  assert.equal(shouldFix(base), true)
+  for (const change of [{ autofix: false }, { decision: { result: 'pass' } }, { decision: { result: 'blocked', stop: true } }, { timeline: [{ event: 'ready_for_review' }] }, { commits: [{ commit: { message: 'fix\n\nAgent-Fix: yes' } }] }]) {
+    assert.equal(shouldFix({ ...base, ...change }), false, JSON.stringify(change))
+  }
 })
