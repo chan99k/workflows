@@ -2,7 +2,7 @@ import { appendFileSync } from 'node:fs'
 import { shouldFix } from '../../lib/fix.mjs'
 import { gh, ghList } from '../../lib/gh.mjs'
 import { notify, slackText } from '../../lib/notify.mjs'
-import { rebuttalMarker } from '../../lib/replies.mjs'
+import { decided, rebuttalMarker } from '../../lib/replies.mjs'
 import { coAuthors, commitBlock, commitList, eligible, entangled, marker, parsePlan, recompose, recomposedHead } from '../../lib/recompose.mjs'
 import { countBlocked, decide, positiveInt, stopNotice } from '../../lib/review.mjs'
 
@@ -98,6 +98,12 @@ if (!(decision.result === 'error' && await alert(decision.note))) {
     console.log(`::warning::인라인 댓글 게시 실패, 본문에 모아 게시한다: ${error.message}`)
     post(decision.fallbackBody, [])
   }
+}
+
+// 결정 표시는 누가 적었는지 확인할 수 없다. 그 표시가 있는 PR 이 답글 재리뷰를 통과하면 소유자에게 드러낸다
+if (MODE === 'rebuttal' && decision.result !== 'blocked') {
+  const ids = decided(ghList(`repos/${REPO}/pulls/${PR}/comments?per_page=100`), { ownerLogin: OWNER_LOGIN, reviewers })
+  if (ids.length > 0) await alert(`결정 표시가 있는 PR 이 답글 재리뷰를 통과했습니다(${ids.join(', ')}). 직접 적은 것이 아니면 확인해 주세요.`)
 }
 
 // ready 직전에 head 를 다시 확인한다. 그 뒤의 push 는 open-pr action 이 draft 로 되돌린다
