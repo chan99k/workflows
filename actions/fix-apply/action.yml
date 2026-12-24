@@ -13,6 +13,7 @@ inputs:
   bot-login: { required: true }
   reviewer-login: { required: true }
   max-blocked: { required: true }
+  rebuttal: { required: false, default: '' }
 runs:
   using: composite
   steps:
@@ -33,6 +34,7 @@ runs:
         REVIEWER_LOGIN: ${{ inputs.reviewer-login }}
         OWNER_LOGIN: ${{ github.repository_owner }}
         MAX_BLOCKED: ${{ inputs.max-blocked }}
+        REBUTTAL: ${{ inputs.rebuttal }}
       run: |
         set -euo pipefail
         TOKEN="$(node "$GITHUB_ACTION_PATH/../../lib/app-token.mjs")"

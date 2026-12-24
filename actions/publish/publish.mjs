@@ -2,6 +2,7 @@ import { appendFileSync } from 'node:fs'
 import { shouldFix } from '../../lib/fix.mjs'
 import { gh, ghList } from '../../lib/gh.mjs'
 import { notify, slackText } from '../../lib/notify.mjs'
+import { rebuttalMarker } from '../../lib/replies.mjs'
 import { coAuthors, commitBlock, commitList, eligible, entangled, marker, parsePlan, recompose, recomposedHead } from '../../lib/recompose.mjs'
 import { countBlocked, decide, positiveInt, stopNotice } from '../../lib/review.mjs'
 
@@ -27,7 +28,7 @@ if (MODE === 'ready') {
 const stopFindings = positiveInt(STOP_FINDINGS, 'stop-findings')
 const priorBlocked = countBlocked(ghList(`repos/${REPO}/pulls/${PR}/reviews`), reviewers, stopFindings, SHA)
 const files = ghList(`repos/${REPO}/pulls/${PR}/files?per_page=100`)
-const input = { verdict: VERDICT ?? '', files, prBody: pr.body ?? '', priorBlocked, stopFindings, maxBlocked: positiveInt(MAX_BLOCKED, 'max-blocked') }
+const input = { verdict: VERDICT ?? '', files, prBody: pr.body ?? '', priorBlocked, stopFindings, maxBlocked: positiveInt(MAX_BLOCKED, 'max-blocked'), rebuttal: MODE === 'rebuttal' }
 let decision = decide({ ...input, reviewedSha: SHA, headSha: pr.head.sha })
 let reviewed = SHA
 
@@ -80,11 +81,12 @@ if (REVIEW_MINT_FAILED) await alert('리뷰 App 토큰 발급에 실패해 PR �
 // 중단 알림은 게시 직전까지 head 가 그대로일 때만 남긴다(stale 은 위에서 끝난다). 리뷰보다 먼저 올린다. 리뷰가 올라가면 회차가 차서 다음 실행이 건너뛰므로,
 // 알림이 실패했을 때 다시 돌려도 영영 안 나간다
 if (decision.stop) {
-  const body = stopNotice({ owner: OWNER_LOGIN, rounds: priorBlocked + 1, stopFindings })
+  const body = stopNotice({ owner: OWNER_LOGIN, rounds: priorBlocked + 1, stopFindings, rebuttal: MODE === 'rebuttal' })
   gh(['api', `repos/${REPO}/issues/${PR}/comments`, '--input', '-'], JSON.stringify({ body }), REVIEW_TOKEN)
-  await alert(`자동 작업을 중단했습니다. 막힌 회차 ${priorBlocked + 1}번.`)
+  await alert(MODE === 'rebuttal' ? '자동 작업을 중단했습니다. 답글 재리뷰에서도 [필수]가 남았습니다.' : `자동 작업을 중단했습니다. 막힌 회차 ${priorBlocked + 1}번.`)
 }
-const post = (body, comments) => gh(['api', `repos/${REPO}/pulls/${PR}/reviews`, '--input', '-'], JSON.stringify({ commit_id: reviewed, event: 'COMMENT', body, comments }), REVIEW_TOKEN)
+// 답글 재리뷰는 head 마다 한 번이다. 표식이 그 횟수를 센다
+const post = (body, comments) => gh(['api', `repos/${REPO}/pulls/${PR}/reviews`, '--input', '-'], JSON.stringify({ commit_id: reviewed, event: 'COMMENT', body: MODE === 'rebuttal' ? `${body}\n\n${rebuttalMarker(SHA)}` : body, comments }), REVIEW_TOKEN)
 // 판정 실패, 비밀값 감지는 지적이 아니라 알림이다. Slack 으로 못 보냈을 때만 리뷰에 남긴다
 if (!(decision.result === 'error' && await alert(decision.note))) {
   try {

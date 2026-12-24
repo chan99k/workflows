@@ -6,7 +6,7 @@ import { notify, slackText } from '../../lib/notify.mjs'
 import { eligible } from '../../lib/recompose.mjs'
 import { positiveInt } from '../../lib/review.mjs'
 
-const { MODE, REPO, PR, SHA, VERDICT, REPORT, CHANGES, BOT_LOGIN, REVIEWER_LOGIN, OWNER_LOGIN, MAX_BLOCKED, SLACK_WEBHOOK_URL } = process.env
+const { MODE, REPO, PR, SHA, VERDICT, REPORT, CHANGES, BOT_LOGIN, REVIEWER_LOGIN, OWNER_LOGIN, MAX_BLOCKED, SLACK_WEBHOOK_URL, REBUTTAL } = process.env
 const rest = (path, body, method) => JSON.parse(body ? gh(['api', ...(method ? ['-X', method] : []), path, '--input', '-'], JSON.stringify(body)) : gh(['api', path]))
 const comment = (body) => rest(`repos/${REPO}/issues/${PR}/comments`, { body })
 
@@ -41,7 +41,9 @@ try {
   if (results.length === 0 || !CHANGES || !existsSync(CHANGES)) throw new Error('수정 모델이 결과를 내지 못했습니다')
   const changes = JSON.parse(readFileSync(CHANGES, 'utf8'))
   const fixed = results.filter((r) => r.action === 'fixed')
-  const why = fixed.length === 0 ? '모든 지적을 반려했습니다' : problem(changes)
+  // 위에 쌓인 PR 이 있으면 아래 브랜치에 커밋을 더할 때 충돌할 수 있어 올리지 않는다. 반려 답글은 그대로 단다
+  const stacked = fixed.length > 0 && ghList(`repos/${REPO}/pulls?state=open&base=${encodeURIComponent(pr.head.ref)}`).length > 0
+  const why = fixed.length === 0 ? '모든 지적을 반려했습니다' : stacked ? '이 브랜치 위에 쌓인 PR 이 있습니다' : problem(changes)
   const made = why ? null : pushFix({ rest, repo: REPO, branch: pr.head.ref, sha: SHA, changes, message: commitMessage(results) })
 
   // 줄 댓글이 있으면 그 댓글에, 없으면 PR 댓글 하나에 모아 답한다
@@ -55,7 +57,9 @@ try {
     else rest_.push(`- \`${r.id}\` ${text}`)
   }
   if (rest_.length > 0) comment(`<!-- agent-fix -->\n${rest_.join('\n')}`)
-  if (why) await handOver(`자동 수정을 올리지 않았습니다: ${why}.`)
+  // 모두 반려했고 답글이 모두 줄 댓글에 달렸으면, 답글 재리뷰가 판단하므로 아직 부르지 않는다
+  const answered = REBUTTAL === 'true' && fixed.length === 0 && results.length === found.length && rest_.length === 0
+  if (why && !answered) await handOver(`자동 수정을 올리지 않았습니다: ${why}.`)
 } catch (error) {
   console.log(`::error::자동 수정 실패: ${error.message.split('\n')[0]}`)
   await handOver('자동 수정에 실패했습니다. 실행 log 를 확인해 주세요.')

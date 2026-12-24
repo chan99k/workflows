@@ -1,0 +1,17 @@
+# 답글 신호. 비밀값 없이 끝나고, agent-review 가 workflow_run 으로 받아 조건을 다시 확인한다
+name: agent-reply
+run-name: reply ${{ github.event.pull_request.number }}
+on:
+  pull_request_review_comment:
+    types: [created]
+permissions: {}
+jobs:
+  signal:
+    if: >-
+      vars.AGENT_REBUTTAL_ENABLED == 'true' &&
+      github.event.comment.in_reply_to_id != null &&
+      (github.event.comment.user.login == github.repository_owner || github.event.comment.user.login == 'chan99k-agent[bot]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 1
+    steps:
+      - run: echo ok
