@@ -83,9 +83,16 @@ node --test 'test/*.test.mjs'
 
 판정 실패, 비밀값 감지, 리뷰 App 토큰 발급 실패, 중단은 Slack 으로 알립니다. 환경 `agent-pr` 에 시크릿 `SLACK_WEBHOOK_URL`(incoming webhook)을 등록합니다. 없거나 전송이 실패하면 판정 실패와 비밀값 감지는 리뷰에 남깁니다. 중단은 PR 댓글도 함께 남깁니다.
 
+## 반려 답글로 다시 리뷰
+
+`[필수]` 를 고치지 않고 줄 댓글에 이유를 답하면, push 없이 다시 리뷰합니다. 리뷰어가 받아들여 `[필수]` 가 없으면 ready 로 바꿉니다. 켜려면 레포 변수 `AGENT_REBUTTAL_ENABLED=true` 와 `agent-reply.yml`(`examples/agent-reply.yml`)을 두고, 호출 파일의 `workflows` 에 `agent-reply` 를 더합니다(기본 꺼짐).
+
+- 소유자와 봇의 답글만 읽습니다. 그 head 의 `[필수]` 모두에 답이 달려야 돕니다
+- head 마다 한 번입니다. 그래도 `[필수]` 가 남으면 중단하고 알립니다
+
 ## 지적 자동 수정
 
-자동 수정과 커밋 재정돈은 레포 변수 `AGENT_AUTOFIX_ENABLED=true` 인 레포에서만 돕니다(기본 꺼짐). 꺼져 있으면 리뷰와 ready 전환만 합니다.
+자동 수정과 커밋 재정돈은 레포 변수 `AGENT_AUTOFIX_ENABLED=true` 인 레포에서만 돕니다(기본 꺼짐). 꺼져 있으면 리뷰와 ready 전환만 합니다. 다만 이미 올린 수정 커밋의 test 가 실패하면 꺼져 있어도 알립니다.
 
 아래 쪽 PR 에 다른 PR 이 쌓여 있으면, 수정 커밋은 아래 브랜치에만 더해집니다. 위 PR 은 그 수정을 갖지 않고 test 도 다시 돌지 않으므로, 위 브랜치를 새 아래 브랜치에 rebase 합니다. base 가 기본 브랜치가 아닌 PR 은 리뷰 대상이 아닙니다.
 

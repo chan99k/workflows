@@ -6,7 +6,7 @@ import { notify, slackText } from '../../lib/notify.mjs'
 import { eligible } from '../../lib/recompose.mjs'
 import { positiveInt } from '../../lib/review.mjs'
 
-const { MODE, REPO, PR, SHA, VERDICT, REPORT, CHANGES, BOT_LOGIN, REVIEWER_LOGIN, OWNER_LOGIN, MAX_BLOCKED, SLACK_WEBHOOK_URL } = process.env
+const { MODE, REPO, PR, SHA, VERDICT, REPORT, CHANGES, BOT_LOGIN, REVIEWER_LOGIN, OWNER_LOGIN, MAX_BLOCKED, SLACK_WEBHOOK_URL, REBUTTAL } = process.env
 const rest = (path, body, method) => JSON.parse(body ? gh(['api', ...(method ? ['-X', method] : []), path, '--input', '-'], JSON.stringify(body)) : gh(['api', path]))
 const comment = (body) => rest(`repos/${REPO}/issues/${PR}/comments`, { body })
 
@@ -55,7 +55,9 @@ try {
     else rest_.push(`- \`${r.id}\` ${text}`)
   }
   if (rest_.length > 0) comment(`<!-- agent-fix -->\n${rest_.join('\n')}`)
-  if (why) await handOver(`자동 수정을 올리지 않았습니다: ${why}.`)
+  // 모두 반려했고 답글이 모두 줄 댓글에 달렸으면, 답글 재리뷰가 판단하므로 아직 부르지 않는다
+  const answered = REBUTTAL === 'true' && fixed.length === 0 && results.length === found.length && rest_.length === 0
+  if (why && !answered) await handOver(`자동 수정을 올리지 않았습니다: ${why}.`)
 } catch (error) {
   console.log(`::error::자동 수정 실패: ${error.message.split('\n')[0]}`)
   await handOver('자동 수정에 실패했습니다. 실행 log 를 확인해 주세요.')

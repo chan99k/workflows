@@ -2,6 +2,7 @@ import { appendFileSync } from 'node:fs'
 import { shouldFix } from '../../lib/fix.mjs'
 import { gh, ghList } from '../../lib/gh.mjs'
 import { notify, slackText } from '../../lib/notify.mjs'
+import { rebuttalMarker } from '../../lib/replies.mjs'
 import { coAuthors, commitBlock, commitList, eligible, entangled, marker, parsePlan, recompose, recomposedHead } from '../../lib/recompose.mjs'
 import { countBlocked, decide, positiveInt, stopNotice } from '../../lib/review.mjs'
 
@@ -27,7 +28,7 @@ if (MODE === 'ready') {
 const stopFindings = positiveInt(STOP_FINDINGS, 'stop-findings')
 const priorBlocked = countBlocked(ghList(`repos/${REPO}/pulls/${PR}/reviews`), reviewers, stopFindings, SHA)
 const files = ghList(`repos/${REPO}/pulls/${PR}/files?per_page=100`)
-const input = { verdict: VERDICT ?? '', files, prBody: pr.body ?? '', priorBlocked, stopFindings, maxBlocked: positiveInt(MAX_BLOCKED, 'max-blocked') }
+const input = { verdict: VERDICT ?? '', files, prBody: pr.body ?? '', priorBlocked, stopFindings, maxBlocked: positiveInt(MAX_BLOCKED, 'max-blocked'), rebuttal: MODE === 'rebuttal' }
 let decision = decide({ ...input, reviewedSha: SHA, headSha: pr.head.sha })
 let reviewed = SHA
 
@@ -84,7 +85,8 @@ if (decision.stop) {
   gh(['api', `repos/${REPO}/issues/${PR}/comments`, '--input', '-'], JSON.stringify({ body }), REVIEW_TOKEN)
   await alert(`자동 작업을 중단했습니다. 막힌 회차 ${priorBlocked + 1}번.`)
 }
-const post = (body, comments) => gh(['api', `repos/${REPO}/pulls/${PR}/reviews`, '--input', '-'], JSON.stringify({ commit_id: reviewed, event: 'COMMENT', body, comments }), REVIEW_TOKEN)
+// 답글 재리뷰는 head 마다 한 번이다. 표식이 그 횟수를 센다
+const post = (body, comments) => gh(['api', `repos/${REPO}/pulls/${PR}/reviews`, '--input', '-'], JSON.stringify({ commit_id: reviewed, event: 'COMMENT', body: MODE === 'rebuttal' ? `${body}\n\n${rebuttalMarker(SHA)}` : body, comments }), REVIEW_TOKEN)
 // 판정 실패, 비밀값 감지는 지적이 아니라 알림이다. Slack 으로 못 보냈을 때만 리뷰에 남긴다
 if (!(decision.result === 'error' && await alert(decision.note))) {
   try {

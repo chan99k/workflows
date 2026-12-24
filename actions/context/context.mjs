@@ -1,15 +1,33 @@
 import { appendFileSync } from 'node:fs'
-import { ghList } from '../../lib/gh.mjs'
+import { gh, ghList } from '../../lib/gh.mjs'
 import { recomposedHead } from '../../lib/recompose.mjs'
+import { rebuttalDue, stopped } from '../../lib/replies.mjs'
 import { countBlocked, positiveInt, selectPr } from '../../lib/review.mjs'
 
-const { REPO, SHA, BASE, BOT_LOGIN, REVIEWER_LOGIN, MAX_BLOCKED, STOP_FINDINGS, GITHUB_OUTPUT } = process.env
+const { REPO, SHA, BASE, BOT_LOGIN, REVIEWER_LOGIN, MAX_BLOCKED, STOP_FINDINGS, GITHUB_OUTPUT, REPLY_TITLE, OWNER_LOGIN } = process.env
 const stopFindings = positiveInt(STOP_FINDINGS, 'stop-findings')
 const maxBlocked = positiveInt(MAX_BLOCKED, 'max-blocked')
+const reviewers = [BOT_LOGIN, REVIEWER_LOGIN]
+const done = (run, mode, number, sha) => {
+  console.log(`pr=${number ?? '-'} run=${run} mode=${mode}`)
+  appendFileSync(GITHUB_OUTPUT, `run=${run}\nmode=${mode}\npr=${number ?? ''}\nsha=${sha}\n`)
+  process.exit(0)
+}
+
+// 답글 신호. 신호 workflow 는 PR 브랜치의 파일이라 제목의 번호만 받고, 조건은 모두 API 로 다시 확인한다
+if (REPLY_TITLE) {
+  const number = /^reply (\d+)$/.exec(REPLY_TITLE)?.[1]
+  if (!number) done(false, 'rebuttal', undefined, '')
+  const target = JSON.parse(gh(['api', `repos/${REPO}/pulls/${number}`]))
+  const due = rebuttalDue({ pr: target, repo: REPO, base: BASE, botLogin: BOT_LOGIN, ownerLogin: OWNER_LOGIN, reviewers, reviews: ghList(`repos/${REPO}/pulls/${number}/reviews`), comments: ghList(`repos/${REPO}/pulls/${number}/comments?per_page=100`) })
+  done(due, 'rebuttal', due ? number : undefined, target.head.sha)
+}
+
 // PR 번호는 PR 이 올린 artifact 를 믿지 않고 head SHA 로 API 에서 찾는다
 const pr = selectPr(ghList(`repos/${REPO}/commits/${SHA}/pulls`), { sha: SHA, repo: REPO, base: BASE, botLogin: BOT_LOGIN })
-const blocked = pr ? countBlocked(ghList(`repos/${REPO}/pulls/${pr.number}/reviews`), [BOT_LOGIN, REVIEWER_LOGIN], stopFindings) : 0
-const run = Boolean(pr) && blocked < maxBlocked
+const reviews = pr ? ghList(`repos/${REPO}/pulls/${pr.number}/reviews`) : []
+const blocked = countBlocked(reviews, reviewers, stopFindings)
+const run = Boolean(pr) && blocked < maxBlocked && !stopped(reviews, reviewers)
 const mode = run && pr.draft && recomposedHead(ghList(`repos/${REPO}/issues/${pr.number}/comments`), BOT_LOGIN, SHA) ? 'ready' : 'review'
-console.log(`pr=${pr?.number ?? '-'} blocked=${blocked} run=${run} mode=${mode}`)
-appendFileSync(GITHUB_OUTPUT, `run=${run}\nmode=${mode}\npr=${pr?.number ?? ''}\n`)
+console.log(`blocked=${blocked}`)
+done(run, mode, pr?.number, SHA)
