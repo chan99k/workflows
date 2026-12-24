@@ -3,6 +3,7 @@ description: 리뷰할 PR 을 head SHA 로 찾는다
 inputs:
   sha: { required: true }
   bot-login: { required: true }
+  reviewer-login: { required: true }
   max-blocked: { required: true }
   stop-findings: { required: true }
   github-token: { required: true }
@@ -21,6 +22,7 @@ runs:
         SHA: ${{ inputs.sha }}
         BASE: ${{ github.event.repository.default_branch }}
         BOT_LOGIN: ${{ inputs.bot-login }}
+        REVIEWER_LOGIN: ${{ inputs.reviewer-login }}
         MAX_BLOCKED: ${{ inputs.max-blocked }}
         STOP_FINDINGS: ${{ inputs.stop-findings }}
       run: node "$GITHUB_ACTION_PATH/context.mjs"

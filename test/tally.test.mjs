@@ -44,3 +44,10 @@ test('지적 줄의 인라인 댓글에 번호 없이 답해도 기록된다', (
   const got = tally([{ reviews: [review('abcdef0123', '필수')], comments: [], reviewComments }], { botLogin: BOT, ownerLogin: OWNER })
   assert.deepEqual([got.findings, got.rejected, got.unrecorded], [1, 1, 0])
 })
+
+test('리뷰 App 으로 옮기기 전후의 리뷰를 함께 센다', () => {
+  const old = review('abcdef0123', '필수')
+  const next = { ...review('1234567abc', '제안'), user: { login: 'reviewer[bot]' } }
+  const got = tally([{ reviews: [old, next], comments: [] }], { botLogin: [BOT, 'reviewer[bot]'], ownerLogin: OWNER })
+  assert.equal(got.findings, 2)
+})

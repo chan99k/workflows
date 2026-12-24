@@ -7,6 +7,10 @@ on:
       bot-login:
         type: string
         default: chan99k-agent[bot]
+      # 리뷰를 게시하는 App. 레포에 그 App 의 키가 없으면 bot-login 의 App 이 대신 게시한다
+      reviewer-login:
+        type: string
+        default: chan99k-review-agent[bot]
       allowed-bot:
         type: string
         default: chan99k-agent
@@ -21,6 +25,8 @@ on:
       GH_APP_PRIVATE_KEY:
         required: false
       CLAUDE_CODE_OAUTH_TOKEN:
+        required: false
+      REVIEW_APP_PRIVATE_KEY:
         required: false
 
 permissions:
@@ -45,6 +51,7 @@ jobs:
         with:
           sha: ${{ github.event.workflow_run.head_sha }}
           bot-login: ${{ inputs.bot-login }}
+          reviewer-login: ${{ inputs.reviewer-login }}
           max-blocked: ${{ inputs.max-blocked }}
           stop-findings: ${{ inputs.stop-findings }}
           github-token: ${{ github.token }}
@@ -108,10 +115,13 @@ jobs:
         with:
           app-id: ${{ vars.GH_APP_ID }}
           private-key: ${{ secrets.GH_APP_PRIVATE_KEY }}
+          review-app-id: ${{ vars.REVIEW_APP_ID }}
+          review-private-key: ${{ secrets.REVIEW_APP_PRIVATE_KEY }}
           pr: ${{ needs.context.outputs.pr }}
           mode: ${{ needs.context.outputs.mode }}
           sha: ${{ github.event.workflow_run.head_sha }}
           verdict: ${{ needs.review.outputs.verdict }}
           bot-login: ${{ inputs.bot-login }}
+          reviewer-login: ${{ inputs.reviewer-login }}
           max-blocked: ${{ inputs.max-blocked }}
           stop-findings: ${{ inputs.stop-findings }}

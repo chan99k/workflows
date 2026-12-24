@@ -3,11 +3,14 @@ description: 판정을 리뷰로 게시하고 규칙대로 ready 와 리뷰 요�
 inputs:
   app-id: { required: true }
   private-key: { required: true }
+  review-app-id: { required: false, default: '' }
+  review-private-key: { required: false, default: '' }
   pr: { required: true }
   sha: { required: true }
   verdict: { required: false, default: '' }
   mode: { required: false, default: review }
   bot-login: { required: true }
+  reviewer-login: { required: true }
   max-blocked: { required: true }
   stop-findings: { required: true }
 runs:
@@ -18,12 +21,15 @@ runs:
         GH_APP_ID: ${{ inputs.app-id }}
         GH_APP_PRIVATE_KEY: ${{ inputs.private-key }}
         GH_APP_REPO: ${{ github.repository }}
+        REVIEW_APP_ID: ${{ inputs.review-app-id }}
+        REVIEW_APP_PRIVATE_KEY: ${{ inputs.review-private-key }}
         REPO: ${{ github.repository }}
         PR: ${{ inputs.pr }}
         SHA: ${{ inputs.sha }}
         VERDICT: ${{ inputs.verdict }}
         MODE: ${{ inputs.mode }}
         BOT_LOGIN: ${{ inputs.bot-login }}
+        REVIEWER_LOGIN: ${{ inputs.reviewer-login }}
         OWNER_LOGIN: ${{ github.repository_owner }}
         MAX_BLOCKED: ${{ inputs.max-blocked }}
         STOP_FINDINGS: ${{ inputs.stop-findings }}
@@ -31,4 +37,9 @@ runs:
         set -euo pipefail
         TOKEN="$(node "$GITHUB_ACTION_PATH/../../lib/app-token.mjs")"
         echo "::add-mask::$TOKEN"
-        GH_TOKEN="$TOKEN" node "$GITHUB_ACTION_PATH/publish.mjs"
+        REVIEW_TOKEN=""
+        if [ -n "$REVIEW_APP_ID" ] && [ -n "$REVIEW_APP_PRIVATE_KEY" ]; then
+          REVIEW_TOKEN="$(GH_APP_ID="$REVIEW_APP_ID" GH_APP_PRIVATE_KEY="$REVIEW_APP_PRIVATE_KEY" node "$GITHUB_ACTION_PATH/../../lib/app-token.mjs")" || REVIEW_TOKEN=""
+        fi
+        if [ -n "$REVIEW_TOKEN" ]; then echo "::add-mask::$REVIEW_TOKEN"; else echo "::warning::리뷰 App 토큰이 없어 PR 작성 App 명의로 게시한다"; fi
+        REVIEW_TOKEN="$REVIEW_TOKEN" GH_TOKEN="$TOKEN" node "$GITHUB_ACTION_PATH/publish.mjs"
