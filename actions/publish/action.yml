@@ -14,10 +14,13 @@ inputs:
   reviewer-login: { required: true }
   max-blocked: { required: true }
   stop-findings: { required: true }
+outputs:
+  fix: { value: '${{ steps.publish.outputs.fix }}' }
 runs:
   using: composite
   steps:
-    - shell: bash
+    - id: publish
+      shell: bash
       env:
         GH_APP_ID: ${{ inputs.app-id }}
         GH_APP_PRIVATE_KEY: ${{ inputs.private-key }}

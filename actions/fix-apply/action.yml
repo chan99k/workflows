@@ -1,0 +1,40 @@
+name: agent-fix apply
+description: 자동 수정 결과를 올리고 지적에 답한다
+inputs:
+  app-id: { required: true }
+  private-key: { required: true }
+  slack-webhook-url: { required: false, default: '' }
+  mode: { required: false, default: apply }
+  pr: { required: true }
+  sha: { required: true }
+  verdict: { required: false, default: '' }
+  report: { required: false, default: '' }
+  changes: { required: false, default: '' }
+  bot-login: { required: true }
+  reviewer-login: { required: true }
+  max-blocked: { required: true }
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        GH_APP_ID: ${{ inputs.app-id }}
+        GH_APP_PRIVATE_KEY: ${{ inputs.private-key }}
+        GH_APP_REPO: ${{ github.repository }}
+        SLACK_WEBHOOK_URL: ${{ inputs.slack-webhook-url }}
+        MODE: ${{ inputs.mode }}
+        REPO: ${{ github.repository }}
+        PR: ${{ inputs.pr }}
+        SHA: ${{ inputs.sha }}
+        VERDICT: ${{ inputs.verdict }}
+        REPORT: ${{ inputs.report }}
+        CHANGES: ${{ inputs.changes }}
+        BOT_LOGIN: ${{ inputs.bot-login }}
+        REVIEWER_LOGIN: ${{ inputs.reviewer-login }}
+        OWNER_LOGIN: ${{ github.repository_owner }}
+        MAX_BLOCKED: ${{ inputs.max-blocked }}
+      run: |
+        set -euo pipefail
+        TOKEN="$(node "$GITHUB_ACTION_PATH/../../lib/app-token.mjs")"
+        echo "::add-mask::$TOKEN"
+        GH_TOKEN="$TOKEN" node "$GITHUB_ACTION_PATH/apply.mjs"
