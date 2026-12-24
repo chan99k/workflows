@@ -14,6 +14,7 @@ inputs:
   reviewer-login: { required: true }
   max-blocked: { required: true }
   stop-findings: { required: true }
+  autofix: { required: false, default: '' }
 outputs:
   fix: { value: '${{ steps.publish.outputs.fix }}' }
 runs:
@@ -38,6 +39,7 @@ runs:
         OWNER_LOGIN: ${{ github.repository_owner }}
         MAX_BLOCKED: ${{ inputs.max-blocked }}
         STOP_FINDINGS: ${{ inputs.stop-findings }}
+        AUTOFIX: ${{ inputs.autofix }}
       run: |
         set -euo pipefail
         TOKEN="$(node "$GITHUB_ACTION_PATH/../../lib/app-token.mjs")"

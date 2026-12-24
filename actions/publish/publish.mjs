@@ -5,7 +5,7 @@ import { notify, slackText } from '../../lib/notify.mjs'
 import { coAuthors, commitBlock, commitList, eligible, entangled, marker, parsePlan, recompose, recomposedHead } from '../../lib/recompose.mjs'
 import { countBlocked, decide, positiveInt, stopNotice } from '../../lib/review.mjs'
 
-const { MODE, REPO, PR, SHA, VERDICT, BOT_LOGIN, REVIEWER_LOGIN, REVIEW_TOKEN, OWNER_LOGIN, MAX_BLOCKED, STOP_FINDINGS, SLACK_WEBHOOK_URL, REVIEW_MINT_FAILED, GITHUB_OUTPUT } = process.env
+const { MODE, REPO, PR, SHA, VERDICT, BOT_LOGIN, REVIEWER_LOGIN, REVIEW_TOKEN, OWNER_LOGIN, MAX_BLOCKED, STOP_FINDINGS, SLACK_WEBHOOK_URL, REVIEW_MINT_FAILED, GITHUB_OUTPUT, AUTOFIX } = process.env
 const alert = (message) => notify(SLACK_WEBHOOK_URL, slackText({ repo: REPO, pr: PR, message }))
 // 리뷰 App 을 쓰기 전의 리뷰와 토큰이 없어 대신 게시한 리뷰도 회차에 센다
 const reviewers = [BOT_LOGIN, REVIEWER_LOGIN]
@@ -37,12 +37,14 @@ const rewritable = () => {
   const commits = prCommits()
   if (!eligible({ pr, repo: REPO, botLogin: BOT_LOGIN, sha: SHA, timeline: ghList(`repos/${REPO}/issues/${PR}/timeline`), commits })) return null
   const stacked = ghList(`repos/${REPO}/pulls?state=open&base=${encodeURIComponent(pr.head.ref)}`)
-  const sharing = commits.flatMap((c) => ghList(`repos/${REPO}/commits/${c.sha}/pulls`)).filter((p) => p.state === 'open')
-  const why = entangled({ commits, others: [...new Set([...stacked, ...sharing].map((p) => p.number).filter((n) => n !== pr.number))] })
+  const sharing = commits.flatMap((c) => ghList(`repos/${REPO}/commits/${c.sha}/pulls`))
+  const why = entangled({ number: pr.number, commits, stacked, sharing })
   if (why) console.log(`::notice::커밋을 재정돈하지 않습니다: ${why}`)
   return why ? null : commits
 }
-const originals = decision.ready && pr.commits > 1 ? rewritable() : null
+// 자동 수정과 재정돈은 레포 변수 AGENT_AUTOFIX_ENABLED=true 일 때만 한다. 리뷰와 ready 전환은 이 값과 무관하다
+const autofix = AUTOFIX === 'true'
+const originals = autofix && decision.ready && pr.commits > 1 ? rewritable() : null
 if (originals) {
   try {
     const plan = parsePlan(VERDICT, files)
@@ -103,7 +105,7 @@ if (decision.ready && pr.draft) gh(['pr', 'ready', PR, '--repo', REPO])
 if (!decision.ready && !pr.draft) gh(['pr', 'ready', PR, '--undo', '--repo', REPO])
 
 // [필수]로 막혔고 중단이 아니면 구현 에이전트에게 넘긴다. 대상은 재정돈과 같다(사람이 본 적 없는 봇 PR). 커밋을 더할 뿐이라 겹침은 보지 않는다
-if (decision.result === 'blocked' && !decision.stop) {
+if (autofix && decision.result === 'blocked' && !decision.stop) {
   const commits = prCommits()
   const fix = eligible({ pr, repo: REPO, botLogin: BOT_LOGIN, sha: SHA, timeline: ghList(`repos/${REPO}/issues/${PR}/timeline`), commits }) && fixesLeft(commits, input.maxBlocked)
   if (fix) appendFileSync(GITHUB_OUTPUT, 'fix=true\n')
