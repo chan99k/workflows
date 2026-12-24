@@ -2,7 +2,9 @@ import { gh, ghList } from '../../lib/gh.mjs'
 import { commitBlock, commitList, eligible, marker, parsePlan, recompose, recomposedHead } from '../../lib/recompose.mjs'
 import { countBlocked, decide, positiveInt, stopNotice } from '../../lib/review.mjs'
 
-const { MODE, REPO, PR, SHA, VERDICT, BOT_LOGIN, OWNER_LOGIN, MAX_BLOCKED, STOP_FINDINGS } = process.env
+const { MODE, REPO, PR, SHA, VERDICT, BOT_LOGIN, REVIEWER_LOGIN, REVIEW_TOKEN, OWNER_LOGIN, MAX_BLOCKED, STOP_FINDINGS } = process.env
+// 리뷰 App 을 쓰기 전의 리뷰와 토큰이 없어 대신 게시한 리뷰도 회차에 센다
+const reviewers = [BOT_LOGIN, REVIEWER_LOGIN]
 const view = () => JSON.parse(gh(['api', `repos/${REPO}/pulls/${PR}`]))
 
 const rest = (path, body, method) => JSON.parse(body ? gh(['api', ...(method ? ['-X', method] : []), path, '--input', '-'], JSON.stringify(body)) : gh(['api', path]))
@@ -19,7 +21,7 @@ if (MODE === 'ready') {
   process.exit(0)
 }
 const stopFindings = positiveInt(STOP_FINDINGS, 'stop-findings')
-const priorBlocked = countBlocked(ghList(`repos/${REPO}/pulls/${PR}/reviews`), BOT_LOGIN, stopFindings, SHA)
+const priorBlocked = countBlocked(ghList(`repos/${REPO}/pulls/${PR}/reviews`), reviewers, stopFindings, SHA)
 const files = ghList(`repos/${REPO}/pulls/${PR}/files?per_page=100`)
 const input = { verdict: VERDICT ?? '', files, prBody: pr.body ?? '', priorBlocked, stopFindings, maxBlocked: positiveInt(MAX_BLOCKED, 'max-blocked') }
 let decision = decide({ ...input, reviewedSha: SHA, headSha: pr.head.sha })
@@ -60,9 +62,9 @@ if (decision.result === 'stale' || pr.state !== 'open') process.exit(0)
 // 알림이 실패했을 때 다시 돌려도 영영 안 나간다
 if (decision.stop) {
   const body = stopNotice({ owner: OWNER_LOGIN, rounds: priorBlocked + 1, stopFindings })
-  gh(['api', `repos/${REPO}/issues/${PR}/comments`, '--input', '-'], JSON.stringify({ body }))
+  gh(['api', `repos/${REPO}/issues/${PR}/comments`, '--input', '-'], JSON.stringify({ body }), REVIEW_TOKEN)
 }
-const post = (body, comments) => gh(['api', `repos/${REPO}/pulls/${PR}/reviews`, '--input', '-'], JSON.stringify({ commit_id: reviewed, event: 'COMMENT', body, comments }))
+const post = (body, comments) => gh(['api', `repos/${REPO}/pulls/${PR}/reviews`, '--input', '-'], JSON.stringify({ commit_id: reviewed, event: 'COMMENT', body, comments }), REVIEW_TOKEN)
 try {
   post(decision.body, decision.comments)
 } catch (error) {

@@ -109,6 +109,13 @@ test('같은 SHA 를 다시 돌릴 때 그 SHA 의 이전 리뷰는 앞선 회�
   assert.equal(countBlocked([posted], 'bot[bot]', 1, 'abd'), 1)
 })
 
+test('두 App 의 리뷰를 함께 회차로 세고 같은 SHA 는 한 번', () => {
+  const by = (login, sha) => ({ user: { login }, body: `<!-- agent-review sha=${sha} result=blocked -->` })
+  const reviews = [by('a[bot]', 'x'), by('b[bot]', 'y'), by('b[bot]', 'x'), by('other', 'z')]
+  assert.equal(countBlocked(reviews, ['a[bot]', 'b[bot]']), 2)
+  assert.equal(countBlocked(reviews, ['a[bot]', 'b[bot]'], 1, 'y'), 1)
+})
+
 test('중단 값이 1 이상의 정수가 아니면 조용히 상한이 풀리지 않고 실패', () => {
   assert.equal(positiveInt('2', 'max-blocked'), 2)
   for (const bad of ['', 'two', '0', '1.5', undefined]) assert.throws(() => positiveInt(bad, 'stop-findings'), /stop-findings/)
