@@ -189,3 +189,9 @@ test('고치는 방법은 선택지가 둘 이상일 때만 접어서 보인다'
   assert.match(body, /<details>\n<summary>고치는 방법 후보<\/summary>\n\n- 틀 넣기: [\s\S]*- 검사 늦추기: [\s\S]*<\/details>/)
   assert.ok(!inline({ line: 11, options: options.slice(0, 1) }).comments[0].body.includes('<details>'))
 })
+
+test('판정 실패는 알림에 쓸 문구를 함께 돌려주고 모델이 쓴 글은 싣지 않는다', () => {
+  const d = decide({ ...base, verdict: 'sk-ant-zzz' })
+  assert.equal(d.result, 'error')
+  assert.ok(d.note.length > 0 && !d.note.includes('sk-ant-'))
+})

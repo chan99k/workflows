@@ -1,8 +1,10 @@
 import { gh, ghList } from '../../lib/gh.mjs'
+import { notify, slackText } from '../../lib/notify.mjs'
 import { commitBlock, commitList, eligible, marker, parsePlan, recompose, recomposedHead } from '../../lib/recompose.mjs'
 import { countBlocked, decide, positiveInt, stopNotice } from '../../lib/review.mjs'
 
-const { MODE, REPO, PR, SHA, VERDICT, BOT_LOGIN, REVIEWER_LOGIN, REVIEW_TOKEN, OWNER_LOGIN, MAX_BLOCKED, STOP_FINDINGS } = process.env
+const { MODE, REPO, PR, SHA, VERDICT, BOT_LOGIN, REVIEWER_LOGIN, REVIEW_TOKEN, OWNER_LOGIN, MAX_BLOCKED, STOP_FINDINGS, SLACK_WEBHOOK_URL, REVIEW_MINT_FAILED } = process.env
+const alert = (message) => notify(SLACK_WEBHOOK_URL, slackText({ repo: REPO, pr: PR, message }))
 // 리뷰 App 을 쓰기 전의 리뷰와 토큰이 없어 대신 게시한 리뷰도 회차에 센다
 const reviewers = [BOT_LOGIN, REVIEWER_LOGIN]
 const view = () => JSON.parse(gh(['api', `repos/${REPO}/pulls/${PR}`]))
@@ -58,21 +60,26 @@ if (decision.ready && pr.commits > 1 && eligible({ pr, repo: REPO, botLogin: BOT
 console.log(`result=${decision.result}`)
 if (decision.result === 'stale' || pr.state !== 'open') process.exit(0)
 
+if (REVIEW_MINT_FAILED) await alert('리뷰 App 토큰 발급에 실패해 PR 작성 App 명의로 게시합니다.')
 // 중단 알림은 게시 직전까지 head 가 그대로일 때만 남긴다(stale 은 위에서 끝난다). 리뷰보다 먼저 올린다. 리뷰가 올라가면 회차가 차서 다음 실행이 건너뛰므로,
 // 알림이 실패했을 때 다시 돌려도 영영 안 나간다
 if (decision.stop) {
   const body = stopNotice({ owner: OWNER_LOGIN, rounds: priorBlocked + 1, stopFindings })
   gh(['api', `repos/${REPO}/issues/${PR}/comments`, '--input', '-'], JSON.stringify({ body }), REVIEW_TOKEN)
+  await alert(`자동 작업을 중단했습니다. 막힌 회차 ${priorBlocked + 1}번.`)
 }
 const post = (body, comments) => gh(['api', `repos/${REPO}/pulls/${PR}/reviews`, '--input', '-'], JSON.stringify({ commit_id: reviewed, event: 'COMMENT', body, comments }), REVIEW_TOKEN)
-try {
-  post(decision.body, decision.comments)
-} catch (error) {
-  // 422 는 GitHub 가 받지 않았다는 답이다. 응답만 잃은 실패를 다시 올리면 리뷰가 두 번 달린다
-  if (decision.comments.length === 0 || !/HTTP 422/.test(`${error.message}${error.stderr ?? ''}`)) throw error
-  // 줄 위치를 GitHub 가 거절하면 지적을 잃지 않게 본문에 모두 싣는다
-  console.log(`::warning::인라인 댓글 게시 실패, 본문에 모아 게시한다: ${error.message}`)
-  post(decision.fallbackBody, [])
+// 판정 실패, 비밀값 감지는 지적이 아니라 알림이다. Slack 으로 못 보냈을 때만 리뷰에 남긴다
+if (!(decision.result === 'error' && await alert(decision.note))) {
+  try {
+    post(decision.body, decision.comments)
+  } catch (error) {
+    // 422 는 GitHub 가 받지 않았다는 답이다. 응답만 잃은 실패를 다시 올리면 리뷰가 두 번 달린다
+    if (decision.comments.length === 0 || !/HTTP 422/.test(`${error.message}${error.stderr ?? ''}`)) throw error
+    // 줄 위치를 GitHub 가 거절하면 지적을 잃지 않게 본문에 모두 싣는다
+    console.log(`::warning::인라인 댓글 게시 실패, 본문에 모아 게시한다: ${error.message}`)
+    post(decision.fallbackBody, [])
+  }
 }
 
 // ready 직전에 head 를 다시 확인한다. 그 뒤의 push 는 open-pr action 이 draft 로 되돌린다

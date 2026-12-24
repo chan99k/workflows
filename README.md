@@ -18,7 +18,7 @@ test 성공      -> agent-review: context -> review(모델, 읽기 전용) -> pu
 | `.github`, `.claude`, `CLAUDE.md`, `.mcp.json` 변경 | draft 유지, 소유자에게 요청 |
 | 판정 없음, 형식 오류, 비밀값 모양 | draft 유지, 소유자에게 요청 |
 
-PR 본문에 `## Summary`, mermaid 다이어그램, `## Verification`(또는 `## Testing`)이 모두 없으면 통과여도 ready 로 바꾸지 않고 회차로 세지 않는다. 본문을 고친 뒤 publish job 을 다시 실행한다.
+PR 본문에 `## Summary`, mermaid 다이어그램, `## Verification`(또는 `## Testing`) 중 하나라도 없으면 통과여도 ready 로 바꾸지 않고 회차로 세지 않는다. 본문을 고친 뒤 publish job 을 다시 실행한다.
 
 중단 조건은 [필수]+[적극] 이 `stop-findings`(기본 1) 건 이상으로 막힌 회차가 `max-blocked`(기본 2) 번인 것이다. [필수] 가 0개인 회차는 세지 않는다.
 
@@ -75,6 +75,10 @@ node --test 'test/*.test.mjs'
 - 파일 내용(tree)이 리뷰한 것과 다르거나, 그 사이 새 push 가 있으면 덮어쓰지 않습니다. 계획이 틀리면 draft 로 두고 리뷰를 요청합니다
 - 새 커밋의 작성자는 App bot 입니다(GitHub 서명). 파일 단위로만 묶습니다
 - 덮어쓴 뒤 로컬 브랜치는 `git fetch && git reset --keep origin/<branch>` 로 맞춥니다. 이전 head 는 PR 댓글에 남습니다
+
+## 알림
+
+판정 실패, 비밀값 감지, 리뷰 App 토큰 발급 실패, 중단은 Slack 으로 알립니다. 환경 `agent-pr` 에 시크릿 `SLACK_WEBHOOK_URL`(incoming webhook)을 등록합니다. 없거나 전송이 실패하면 판정 실패와 비밀값 감지는 리뷰에 남깁니다. 중단은 PR 댓글도 함께 남깁니다.
 
 ## PR 본문 작성
 
