@@ -74,7 +74,7 @@ node --test 'test/*.test.mjs'
 - 대상: bot 이 연 같은 레포의 draft PR 이고, ready 였던 적이 없고, 커밋이 2개 이상인 것. 누가 커밋했는지는 보지 않습니다. 기본 브랜치에 반영되지 않은 커밋(PR 커밋 목록)만 다시 씁니다\n- merge 커밋이 있거나, 다른 열린 PR 과 커밋을 함께 가지거나, 그 위에 쌓인 PR 이 있으면 건너뜁니다\n- 사람 작성자는 새 커밋에 `Co-authored-by` 로 남습니다\n- 직접 작업 중인 브랜치라면 PR 댓글의 `git rebase --onto` 명령으로 맞춥니다
 - 파일 내용(tree)이 리뷰한 것과 다르거나, 그 사이 새 push 가 있으면 덮어쓰지 않습니다. 계획이 틀리면 draft 로 두고 리뷰를 요청합니다
 - 새 커밋의 작성자는 App bot 입니다(GitHub 서명). 파일 단위로만 묶습니다. 원래 커밋 메시지의 이슈 번호 같은 표기는 남지 않을 수 있습니다
-- 덮어쓴 뒤 로컬 브랜치는 `git fetch && git rebase --onto origin/<branch> <이전 head>` 로 맞춥니다. 이전 head 는 PR 댓글에 남습니다
+- 덮어쓴 뒤 로컬 브랜치는 `git fetch origin <branch> <이전 head> && git rebase --onto origin/<branch> <이전 head>` 로 맞춥니다. 이전 head 는 PR 댓글에 남습니다
 
 ## 알림
 
@@ -84,7 +84,7 @@ node --test 'test/*.test.mjs'
 
 [필수]로 막히고 중단이 아니면 구현 에이전트가 [필수], [적극]을 고쳐 `chan99k-agent[bot]` 커밋 하나를 올립니다. 그 커밋은 test 와 리뷰를 다시 거칩니다. 고치지 않은 지적은 댓글에 이유를 답합니다.
 
-- 대상은 재정돈과 같습니다. 한 번도 ready 가 아니었던 같은 레포의 봇 PR 입니다. 직접 작업한 브랜치도 여기에 들어가므로, 봇 커밋이 더해진 뒤에는 `git pull --rebase` 로 받고 이어서 작업합니다
+- 대상은 재정돈과 같습니다. 한 번도 ready 가 아니었던 같은 레포의 봇 PR 입니다. 커밋을 더할 뿐이라 merge 커밋이나 겹치는 PR 은 보지 않습니다. 직접 작업한 브랜치도 여기에 들어가므로, 봇 커밋이 더해진 뒤에는 `git pull --rebase` 로 받고 이어서 작업합니다
 - 자동 수정은 `max-blocked - 1` 번(기본 1번)까지입니다. 다음 리뷰에서 또 막히면 중단하고 알립니다
 - 수정 모델은 쓰기 토큰, shell, 네트워크 도구가 없고 `pr-head/` 파일만 고칩니다. PR 댓글은 읽지 않습니다
 - `.github`, `.claude`, `CLAUDE.md`, `.mcp.json` 변경, 비밀값 모양, 50개나 1MB 초과는 올리지 않습니다

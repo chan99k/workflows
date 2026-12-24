@@ -14,6 +14,7 @@ test('대상에 없는 번호와 이유 없는 항목은 버린다', () => {
   const raw = JSON.stringify({ results: [{ id: 'a-1', action: 'fixed', note: '@x 고침' }, { id: 'a-9', action: 'fixed', note: 'n' }, { id: 'a-2', action: 'rejected', note: ' ' }] })
   assert.deepEqual(parseReport(raw, ['a-1', 'a-2']), [{ id: 'a-1', action: 'fixed', note: '@\u200bx 고침' }])
   assert.deepEqual(parseReport('', ['a-1']), [])
+  assert.deepEqual(parseReport(JSON.stringify({ results: [{ id: 'a-1', action: 'fixed', note: 'ghp_abcdefgh1234' }] }), ['a-1']), [])
 })
 
 test('workflow, 지시 파일, 비밀값, 링크, 상위 경로는 올리지 않는다', () => {

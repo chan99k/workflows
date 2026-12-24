@@ -49,7 +49,7 @@ if (originals) {
     if (plan.problem) throw new Error(plan.problem)
     const made = recompose({ rest, repo: REPO, base: pr.base.ref, sha: SHA, files, commits: plan.commits, trailers: coAuthors(originals) })
     // 표식을 먼저 남긴다. 브랜치를 옮긴 뒤 실패해도 다음 실행이 또 다시 쓰지 않는다
-    rest(`repos/${REPO}/issues/${PR}/comments`, { body: `${marker(made.head, SHA)}\n커밋을 ${made.commits.length}개로 재정돈합니다(파일 내용은 같습니다). 이전 head: ${SHA}\n\n${commitList(made.commits)}\n\ntest 가 통과하면 ready 로 바꿉니다.\n\n로컬 브랜치는 아래 명령으로 맞춥니다(push 하지 않은 커밋은 새 head 위로 옮겨집니다).\n\n\`\`\`\ngit fetch && git rebase --onto origin/${pr.head.ref} ${SHA}\n\`\`\`` })
+    rest(`repos/${REPO}/issues/${PR}/comments`, { body: `${marker(made.head, SHA)}\n커밋을 ${made.commits.length}개로 재정돈합니다(파일 내용은 같습니다). 이전 head: ${SHA}\n\n${commitList(made.commits)}\n\ntest 가 통과하면 ready 로 바꿉니다.\n\n로컬 브랜치는 아래 명령으로 맞춥니다(push 하지 않은 커밋은 새 head 위로 옮겨집니다).\n\n\`\`\`\ngit fetch origin ${pr.head.ref} ${SHA} && git rebase --onto origin/${pr.head.ref} ${SHA}\n\`\`\`` })
     // beforeOid 가 리뷰한 commit 일 때만 옮긴다. 그 사이 push 가 있었으면 실패한다
     rest('graphql', {
       query: 'mutation($input: UpdateRefsInput!) { updateRefs(input: $input) { clientMutationId } }',
