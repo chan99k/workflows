@@ -103,7 +103,7 @@ if (!(decision.result === 'error' && await alert(decision.note))) {
 // ready 직전에 head 를 다시 확인한다. 그 뒤의 push 는 open-pr action 이 draft 로 되돌린다
 if (view().head.sha !== reviewed) process.exit(0)
 // 결정 표시는 누가 적었는지 확인할 수 없다. 그 표시가 있는 PR 이 답글 재리뷰를 통과하면 소유자에게 드러낸다
-if (MODE === 'rebuttal' && decision.result !== 'blocked') {
+if (MODE === 'rebuttal' && !['blocked', 'error'].includes(decision.result)) {
   const ids = decided(ghList(`repos/${REPO}/pulls/${PR}/comments?per_page=100`), { ownerLogin: OWNER_LOGIN, reviewers })
   if (ids.length > 0) await alert(`결정 표시가 있는 PR 이 답글 재리뷰를 통과했습니다(${ids.join(', ')}). 직접 적은 것이 아니면 확인해 주세요.`)
 }
