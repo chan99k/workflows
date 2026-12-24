@@ -7,13 +7,16 @@
       "type": "array",
       "items": {
         "type": "object",
-        "required": ["tag", "file", "message", "basis"],
+        "required": ["tag", "file", "title", "problem", "basis"],
         "additionalProperties": false,
         "properties": {
           "tag": { "enum": ["필수", "적극", "제안", "질문", "확인"] },
           "file": { "type": "string" },
+          "startLine": { "type": "integer" },
           "line": { "type": "integer" },
-          "message": { "type": "string" },
+          "title": { "type": "string" },
+          "problem": { "type": "string" },
+          "fix": { "type": "string" },
           "basis": { "type": "string" }
         }
       }

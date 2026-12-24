@@ -12,5 +12,6 @@ const prs = ghList(`repos/${repo}/pulls?state=all&per_page=100`)
   .map((p) => ({
     reviews: ghList(`repos/${repo}/pulls/${p.number}/reviews?per_page=100`),
     comments: ghList(`repos/${repo}/issues/${p.number}/comments?per_page=100`),
+    reviewComments: ghList(`repos/${repo}/pulls/${p.number}/comments?per_page=100`),
   }))
 console.log(JSON.stringify(tally(prs, { botLogin, ownerLogin: repo.split('/')[0] }), null, 2))

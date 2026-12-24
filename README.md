@@ -18,6 +18,8 @@ test 성공      -> agent-review: context -> review(모델, 읽기 전용) -> pu
 | `.github`, `.claude`, `CLAUDE.md`, `.mcp.json` 변경 | draft 유지, 소유자에게 요청 |
 | 판정 없음, 형식 오류, 비밀값 모양 | draft 유지, 소유자에게 요청 |
 
+PR 본문에 `## Summary`, mermaid 다이어그램, `## Verification`(또는 `## Testing`)이 모두 없으면 통과여도 ready 로 바꾸지 않고 회차로 세지 않는다. 본문을 고친 뒤 publish job 을 다시 실행한다.
+
 중단 조건은 [필수]+[적극] 이 `stop-findings`(기본 1) 건 이상으로 막힌 회차가 `max-blocked`(기본 2) 번인 것이다. [필수] 가 0개인 회차는 세지 않는다.
 
 ## 리뷰 기준
@@ -33,6 +35,8 @@ abcdef0-1 받음
 abcdef0-2 반려: 의도한 동작
 abcdef0-3 뒤집음
 ```
+
+지적은 해당 줄(여러 줄이면 범위)의 인라인 댓글로 달리고, diff 밖이면 리뷰 본문에 남는다. 그 댓글에 `받음`, `반려: 이유`, `뒤집음` 으로 답해도 기록된다.
 
 반려는 이유가 있어야 센다. 집계: `node scripts/tally.mjs <owner/repo>` (PR 수, 지적, 받음, 반려, 뒤집음, 미기록, 막은 횟수)
 
