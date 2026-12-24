@@ -2,7 +2,8 @@
   "type": "object",
   "required": [
     "summary",
-    "findings"
+    "findings",
+    "commits"
   ],
   "additionalProperties": false,
   "properties": {
@@ -66,6 +67,18 @@
               }
             }
           }
+        }
+      }
+    },
+    "commits": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["message", "files"],
+        "additionalProperties": false,
+        "properties": {
+          "message": { "type": "string" },
+          "files": { "type": "array", "items": { "type": "string" } }
         }
       }
     }

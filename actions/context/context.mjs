@@ -1,5 +1,6 @@
 import { appendFileSync } from 'node:fs'
 import { ghList } from '../../lib/gh.mjs'
+import { recomposedHead } from '../../lib/recompose.mjs'
 import { countBlocked, positiveInt, selectPr } from '../../lib/review.mjs'
 
 const { REPO, SHA, BASE, BOT_LOGIN, MAX_BLOCKED, STOP_FINDINGS, GITHUB_OUTPUT } = process.env
@@ -9,5 +10,6 @@ const maxBlocked = positiveInt(MAX_BLOCKED, 'max-blocked')
 const pr = selectPr(ghList(`repos/${REPO}/commits/${SHA}/pulls`), { sha: SHA, repo: REPO, base: BASE, botLogin: BOT_LOGIN })
 const blocked = pr ? countBlocked(ghList(`repos/${REPO}/pulls/${pr.number}/reviews`), BOT_LOGIN, stopFindings) : 0
 const run = Boolean(pr) && blocked < maxBlocked
-console.log(`pr=${pr?.number ?? '-'} blocked=${blocked} run=${run}`)
-appendFileSync(GITHUB_OUTPUT, `run=${run}\npr=${pr?.number ?? ''}\n`)
+const mode = run && pr.draft && recomposedHead(ghList(`repos/${REPO}/issues/${pr.number}/comments`), BOT_LOGIN, SHA) ? 'ready' : 'review'
+console.log(`pr=${pr?.number ?? '-'} blocked=${blocked} run=${run} mode=${mode}`)
+appendFileSync(GITHUB_OUTPUT, `run=${run}\nmode=${mode}\npr=${pr?.number ?? ''}\n`)

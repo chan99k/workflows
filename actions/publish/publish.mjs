@@ -1,22 +1,53 @@
 import { gh, ghList } from '../../lib/gh.mjs'
+import { commitBlock, commitList, eligible, marker, parsePlan, recompose, recomposedHead } from '../../lib/recompose.mjs'
 import { countBlocked, decide, positiveInt, stopNotice } from '../../lib/review.mjs'
 
-const { REPO, PR, SHA, VERDICT, BOT_LOGIN, OWNER_LOGIN, MAX_BLOCKED, STOP_FINDINGS } = process.env
+const { MODE, REPO, PR, SHA, VERDICT, BOT_LOGIN, OWNER_LOGIN, MAX_BLOCKED, STOP_FINDINGS } = process.env
 const view = () => JSON.parse(gh(['api', `repos/${REPO}/pulls/${PR}`]))
 
+const rest = (path, body, method) => JSON.parse(body ? gh(['api', ...(method ? ['-X', method] : []), path, '--input', '-'], JSON.stringify(body)) : gh(['api', path]))
+
 const pr = view()
+
+// 재정돈한 head 에서 test 가 통과한 실행. 내용이 리뷰한 것과 같으므로 모델 없이 ready 로 바꾼다
+if (MODE === 'ready') {
+  const marked = recomposedHead(ghList(`repos/${REPO}/issues/${PR}/comments`), BOT_LOGIN, SHA)
+  if (marked && pr.state === 'open' && pr.draft && pr.head.sha === SHA) {
+    gh(['pr', 'edit', PR, '--repo', REPO, '--add-reviewer', OWNER_LOGIN])
+    gh(['pr', 'ready', PR, '--repo', REPO])
+  }
+  process.exit(0)
+}
 const stopFindings = positiveInt(STOP_FINDINGS, 'stop-findings')
 const priorBlocked = countBlocked(ghList(`repos/${REPO}/pulls/${PR}/reviews`), BOT_LOGIN, stopFindings, SHA)
-const decision = decide({
-  verdict: VERDICT ?? '',
-  reviewedSha: SHA,
-  headSha: pr.head.sha,
-  files: ghList(`repos/${REPO}/pulls/${PR}/files?per_page=100`),
-  prBody: pr.body ?? '',
-  priorBlocked,
-  stopFindings,
-  maxBlocked: positiveInt(MAX_BLOCKED, 'max-blocked'),
-})
+const files = ghList(`repos/${REPO}/pulls/${PR}/files?per_page=100`)
+const input = { verdict: VERDICT ?? '', files, prBody: pr.body ?? '', priorBlocked, stopFindings, maxBlocked: positiveInt(MAX_BLOCKED, 'max-blocked') }
+let decision = decide({ ...input, reviewedSha: SHA, headSha: pr.head.sha })
+let reviewed = SHA
+
+// ready 가 되기 전에 커밋을 재정돈한다. 커밋이 하나면 정돈할 것이 없다
+if (decision.ready && pr.commits > 1 && eligible({ pr, repo: REPO, botLogin: BOT_LOGIN, sha: SHA, timeline: ghList(`repos/${REPO}/issues/${PR}/timeline`) })) {
+  try {
+    const plan = parsePlan(VERDICT, files)
+    if (plan.problem) throw new Error(plan.problem)
+    const made = recompose({ rest, repo: REPO, base: pr.base.ref, sha: SHA, files, commits: plan.commits })
+    // 표식을 먼저 남긴다. 브랜치를 옮긴 뒤 실패해도 다음 실행이 또 다시 쓰지 않는다
+    rest(`repos/${REPO}/issues/${PR}/comments`, { body: `${marker(made.head, SHA)}\n커밋을 ${made.commits.length}개로 재정돈합니다(파일 내용은 같습니다). 이전 head: ${SHA}\n\n${commitList(made.commits)}\n\ntest 가 통과하면 ready 로 바꿉니다.` })
+    // beforeOid 가 리뷰한 commit 일 때만 옮긴다. 그 사이 push 가 있었으면 실패한다
+    rest('graphql', {
+      query: 'mutation($input: UpdateRefsInput!) { updateRefs(input: $input) { clientMutationId } }',
+      variables: { input: { repositoryId: pr.head.repo.node_id, refUpdates: [{ name: `refs/heads/${pr.head.ref}`, beforeOid: SHA, afterOid: made.head, force: true }] } },
+    })
+    reviewed = made.head
+    decision = { ...decide({ ...input, reviewedSha: reviewed, headSha: reviewed }), ready: false, requestOwner: false }
+    rest(`repos/${REPO}/pulls/${PR}`, { body: commitBlock(pr.body ?? '', made.commits) }, 'PATCH')
+  } catch (error) {
+    if (reviewed !== SHA) throw error
+    if (view().head.sha !== SHA) process.exit(0)
+    console.log(`::warning::커밋 재정돈 실패: ${error.message}`)
+    decision = decide({ ...input, reviewedSha: SHA, headSha: SHA, historyProblem: error.message.split('\n')[0] })
+  }
+}
 console.log(`result=${decision.result}`)
 if (decision.result === 'stale' || pr.state !== 'open') process.exit(0)
 
@@ -26,7 +57,7 @@ if (decision.stop) {
   const body = stopNotice({ owner: OWNER_LOGIN, rounds: priorBlocked + 1, stopFindings })
   gh(['api', `repos/${REPO}/issues/${PR}/comments`, '--input', '-'], JSON.stringify({ body }))
 }
-const post = (body, comments) => gh(['api', `repos/${REPO}/pulls/${PR}/reviews`, '--input', '-'], JSON.stringify({ commit_id: SHA, event: 'COMMENT', body, comments }))
+const post = (body, comments) => gh(['api', `repos/${REPO}/pulls/${PR}/reviews`, '--input', '-'], JSON.stringify({ commit_id: reviewed, event: 'COMMENT', body, comments }))
 try {
   post(decision.body, decision.comments)
 } catch (error) {
@@ -38,7 +69,7 @@ try {
 }
 
 // ready 직전에 head 를 다시 확인한다. 그 뒤의 push 는 open-pr action 이 draft 로 되돌린다
-if (view().head.sha !== SHA) process.exit(0)
+if (view().head.sha !== reviewed) process.exit(0)
 // ready 전환이 실패해도 리뷰 요청은 남아야 하므로 요청을 먼저 한다
 if (decision.requestOwner) gh(['pr', 'edit', PR, '--repo', REPO, '--add-reviewer', OWNER_LOGIN])
 if (decision.ready && pr.draft) gh(['pr', 'ready', PR, '--repo', REPO])

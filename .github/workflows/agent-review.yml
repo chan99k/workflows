@@ -38,6 +38,7 @@ jobs:
     outputs:
       run: ${{ steps.find.outputs.run }}
       pr: ${{ steps.find.outputs.pr }}
+      mode: ${{ steps.find.outputs.mode }}
     steps:
       - id: find
         uses: $/actions/context
@@ -51,7 +52,7 @@ jobs:
   # 모델이 도는 job. 쓰기 토큰이 없다
   review:
     needs: context
-    if: needs.context.outputs.run == 'true'
+    if: needs.context.outputs.run == 'true' && needs.context.outputs.mode == 'review'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     environment: agent-pr
@@ -106,6 +107,7 @@ jobs:
           app-id: ${{ vars.GH_APP_ID }}
           private-key: ${{ secrets.GH_APP_PRIVATE_KEY }}
           pr: ${{ needs.context.outputs.pr }}
+          mode: ${{ needs.context.outputs.mode }}
           sha: ${{ github.event.workflow_run.head_sha }}
           verdict: ${{ needs.review.outputs.verdict }}
           bot-login: ${{ inputs.bot-login }}

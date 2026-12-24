@@ -65,3 +65,12 @@ abcdef0-3 뒤집음
 ```bash
 node --test 'test/*.test.mjs'
 ```
+
+## 커밋 재정돈
+
+리뷰가 통과하면 ready 로 바꾸기 전에, 리뷰 모델이 낸 계획대로 커밋을 다시 만들고 브랜치를 덮어씁니다. test 가 새 head 에서 통과하면 모델 없이 ready 로 바꿉니다.
+
+- 대상: bot 이 연 같은 레포의 `claude/**` draft PR 이고, ready 였던 적이 없고, 커밋이 2개 이상
+- 파일 내용(tree)이 리뷰한 것과 다르거나, 그 사이 새 push 가 있으면 덮어쓰지 않습니다. 계획이 틀리면 draft 로 두고 리뷰를 요청합니다
+- 새 커밋의 작성자는 App bot 입니다(GitHub 서명). 파일 단위로만 묶습니다
+- 덮어쓴 뒤 로컬 브랜치는 `git fetch && git reset --keep origin/<branch>` 로 맞춥니다. 이전 head 는 PR 댓글에 남습니다
