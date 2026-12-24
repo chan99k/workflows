@@ -35,12 +35,12 @@ function register(repos, id, pem) {
   return failed
 }
 
-// 여러 줄인 값은 security 가 hex 로 돌려준다
+// 여러 줄인 값(키)은 security 가 hex 로 돌려준다. 숫자뿐인 App ID 는 그대로 나오므로 거치지 않는다
 const unhex = (value) => (/^[0-9a-f]+$/i.test(value) ? Buffer.from(value, 'hex').toString('utf8') : value)
 
 if (process.argv[2] === 'register') {
   const repos = process.argv.slice(3)
-  process.exit(register(repos.length ? repos : REPOS, unhex(keychainRead(ID_ITEM)), unhex(keychainRead(KEY_ITEM))) ? 1 : 0)
+  process.exit(register(repos.length ? repos : REPOS, keychainRead(ID_ITEM), unhex(keychainRead(KEY_ITEM))) ? 1 : 0)
 }
 
 try {
