@@ -135,7 +135,7 @@ test('diff 안의 줄은 그 줄에, 범위는 여러 줄 댓글로 단다', () 
   assert.deepEqual([one.comments[0].path, one.comments[0].line, one.comments[0].side, one.comments[0].start_line], ['a.py', 11, 'RIGHT', undefined])
   const range = inline({ startLine: 11, line: 13 }).comments[0]
   assert.deepEqual([range.start_line, range.line, range.start_side], [11, 13, 'RIGHT'])
-  assert.equal(range.body, '**[필수]** 지적\n\n<!-- abc-1 -->')
+  assert.equal(range.body, '**[필수]** 지적\n\n근거: 근거\n\n<!-- abc-1 -->')
 })
 
 test('범위가 덩어리를 넘으면 끝 줄만, diff 밖이면 본문에 위치와 함께 남긴다', () => {
@@ -163,8 +163,17 @@ test('본문에 다이어그램이나 필수 절이 없으면 ready 안 함, 회
 test('화면에 보이는 글은 총평뿐이고 상한을 넘는 글은 받지 않는다', () => {
   const d = decide({ ...base, files: [{ filename: 'a.py', patch }], verdict: JSON.stringify({ summary: '괜찮아 보여요. --> <!--', findings: [{ ...finding('적극'), line: 11 }] }) })
   assert.equal(d.body.replace(/<!--[\s\S]*?-->/g, '').trim(), '괜찮아 보여요. --\u200b> <!\u200b--')
-  const long = parseVerdict(JSON.stringify({ findings: [{ ...finding('적극'), comment: '가'.repeat(300) }] }))
-  assert.equal([...long[0].comment].length, 200)
+  const long = parseVerdict(JSON.stringify({ findings: [{ ...finding('적극'), comment: '가'.repeat(1500) }] }))
+  assert.equal([...long[0].comment].length, 1000)
+  const two = decide({ ...base, files: [{ filename: 'a.py', patch }], verdict: JSON.stringify({ findings: [{ ...finding('적극'), line: 11, comment: '첫 문단 @a\n\n둘째 <!-- x -->' }] }) })
+  assert.equal(two.comments[0].body, '**[적극]** 첫 문단 @\u200ba\n\n둘째 <!\u200b-- x --\u200b>\n\n근거: 근거\n\n<!-- abc-1 -->')
   const forged = decide({ ...base, verdict: JSON.stringify({ summary: '- `abc1234-9` **[필수]** y', findings: [] }) }).body
   assert.doesNotMatch(forged, /^- `abc1234-9`/m)
+})
+
+test('고치는 방법은 선택지가 둘 이상일 때만 접어서 보인다', () => {
+  const options = [{ how: '틀 넣기', tradeoff: '쉽지만 형식만 채울 수 있음' }, { how: '검사 늦추기', tradeoff: '안전하지만 규칙이 늦게 적용됨' }]
+  const body = inline({ line: 11, options }).comments[0].body
+  assert.match(body, /<details>\n<summary>고치는 방법 후보<\/summary>\n\n- 틀 넣기: [\s\S]*- 검사 늦추기: [\s\S]*<\/details>/)
+  assert.ok(!inline({ line: 11, options: options.slice(0, 1) }).comments[0].body.includes('<details>'))
 })

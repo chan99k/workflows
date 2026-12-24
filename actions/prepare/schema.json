@@ -8,7 +8,7 @@
   "properties": {
     "summary": {
       "type": "string",
-      "maxLength": 200
+      "maxLength": 1000
     },
     "findings": {
       "type": "array",
@@ -42,10 +42,29 @@
           },
           "comment": {
             "type": "string",
-            "maxLength": 200
+            "maxLength": 1000
           },
           "basis": {
             "type": "string"
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "how",
+                "tradeoff"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "how": {
+                  "type": "string"
+                },
+                "tradeoff": {
+                  "type": "string"
+                }
+              }
+            }
           }
         }
       }
