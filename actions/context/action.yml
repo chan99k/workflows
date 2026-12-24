@@ -8,6 +8,7 @@ inputs:
   github-token: { required: true }
 outputs:
   run: { value: '${{ steps.find.outputs.run }}' }
+  mode: { value: '${{ steps.find.outputs.mode }}' }
   pr: { value: '${{ steps.find.outputs.pr }}' }
 runs:
   using: composite

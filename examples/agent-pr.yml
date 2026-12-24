@@ -2,7 +2,7 @@
 name: agent-pr
 on:
   push:
-    branches: ['claude/**']
+    branches: ['feat/**', 'fix/**', 'docs/**', 'refactor/**', 'test/**', 'chore/**', 'style/**', 'perf/**', 'build/**', 'ci/**', 'revert/**']
 permissions:
   contents: read
 jobs:

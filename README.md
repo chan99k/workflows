@@ -5,7 +5,7 @@
 ## 에이전트 PR 리뷰
 
 ```
-claude/** push -> agent-pr: App 명의 draft PR
+feat/**, fix/** 등 push -> agent-pr: App 명의 draft PR
 PR             -> 등록 레포의 test
 test 성공      -> agent-review: context -> review(모델, 읽기 전용) -> publish(고정 스크립트)
 ```
@@ -55,7 +55,7 @@ abcdef0-3 뒤집음
 
 1. 레포 변수 `AGENT_REVIEW_ENABLED=true`
 2. 환경 `agent-pr`: 변수 `GH_APP_ID`, 시크릿 `GH_APP_PRIVATE_KEY`, `CLAUDE_CODE_OAUTH_TOKEN`
-3. App 을 레포에 설치 (Contents 읽기, Pull requests 쓰기)
+3. App 을 레포에 설치 (Contents 쓰기, Pull requests 쓰기). Contents 쓰기는 커밋 재정돈이 씁니다
 4. `examples/` 의 호출 파일 두 개를 복사. 호출은 `@main` 을 가리킨다(공개하면 tag 나 SHA 로 고정). 테스트 workflow 이름은 `test`, `pull_request` 로 시작
 
 이 레포가 비공개인 동안에는 Settings > Actions > General > Access 에서 같은 소유자의 레포에 공유를 켜야 한다.
@@ -65,3 +65,12 @@ abcdef0-3 뒤집음
 ```bash
 node --test 'test/*.test.mjs'
 ```
+
+## 커밋 재정돈
+
+리뷰가 통과하면 ready 로 바꾸기 전에, 리뷰 모델이 낸 계획대로 커밋을 다시 만들고 브랜치를 덮어씁니다. test 가 새 head 에서 통과하면 모델 없이 ready 로 바꿉니다.
+
+- 대상: bot 이 연 같은 레포의 draft PR 이고, ready 였던 적이 없고, 커밋이 2개 이상이며, **모든 커밋에 `Recompose: ok` trailer 가 있는 것**. 브랜치 이름과 PR 작성자로는 사람의 커밋을 구분할 수 없어, 하나라도 없으면 덮어쓰지 않습니다. 에이전트만 이 줄을 넣고, 재정돈한 커밋에서는 빠집니다
+- 파일 내용(tree)이 리뷰한 것과 다르거나, 그 사이 새 push 가 있으면 덮어쓰지 않습니다. 계획이 틀리면 draft 로 두고 리뷰를 요청합니다
+- 새 커밋의 작성자는 App bot 입니다(GitHub 서명). 파일 단위로만 묶습니다
+- 덮어쓴 뒤 로컬 브랜치는 `git fetch && git reset --keep origin/<branch>` 로 맞춥니다. 이전 head 는 PR 댓글에 남습니다
