@@ -12,6 +12,7 @@ const decision = decide({
   reviewedSha: SHA,
   headSha: pr.head.sha,
   files: ghList(`repos/${REPO}/pulls/${PR}/files?per_page=100`),
+  prBody: pr.body ?? '',
   priorBlocked,
   stopFindings,
   maxBlocked: positiveInt(MAX_BLOCKED, 'max-blocked'),
@@ -25,7 +26,16 @@ if (decision.stop) {
   const body = stopNotice({ owner: OWNER_LOGIN, rounds: priorBlocked + 1, stopFindings })
   gh(['api', `repos/${REPO}/issues/${PR}/comments`, '--input', '-'], JSON.stringify({ body }))
 }
-gh(['api', `repos/${REPO}/pulls/${PR}/reviews`, '--input', '-'], JSON.stringify({ commit_id: SHA, event: 'COMMENT', body: decision.body }))
+const post = (body, comments) => gh(['api', `repos/${REPO}/pulls/${PR}/reviews`, '--input', '-'], JSON.stringify({ commit_id: SHA, event: 'COMMENT', body, comments }))
+try {
+  post(decision.body, decision.comments)
+} catch (error) {
+  // 422 는 GitHub 가 받지 않았다는 답이다. 응답만 잃은 실패를 다시 올리면 리뷰가 두 번 달린다
+  if (decision.comments.length === 0 || !/HTTP 422/.test(`${error.message}${error.stderr ?? ''}`)) throw error
+  // 줄 위치를 GitHub 가 거절하면 지적을 잃지 않게 본문에 모두 싣는다
+  console.log(`::warning::인라인 댓글 게시 실패, 본문에 모아 게시한다: ${error.message}`)
+  post(decision.fallbackBody, [])
+}
 
 // ready 직전에 head 를 다시 확인한다. 그 뒤의 push 는 open-pr action 이 draft 로 되돌린다
 if (view().head.sha !== SHA) process.exit(0)

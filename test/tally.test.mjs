@@ -5,7 +5,7 @@ import { tally } from '../lib/tally.mjs'
 
 const BOT = 'bot[bot]'
 const OWNER = 'owner'
-const finding = (tag) => ({ tag, file: 'a.py', message: '지적', basis: '근거' })
+const finding = (tag) => ({ tag, file: 'a.py', comment: '지적', basis: '근거' })
 const review = (sha, ...tags) => ({
   user: { login: BOT },
   body: decide({ verdict: JSON.stringify({ findings: tags.map(finding) }), reviewedSha: sha, headSha: sha, files: [], priorBlocked: 0 }).body,
@@ -34,4 +34,13 @@ test('이유 없는 반려는 미기록, 같은 번호는 마지막 기록이 �
 test('bot 이 아닌 리뷰는 세지 않는다', () => {
   const fake = { ...review('abcdef0123', '필수'), user: { login: OWNER } }
   assert.equal(run([fake], []).findings, 0)
+})
+
+test('지적 줄의 인라인 댓글에 번호 없이 답해도 기록된다', () => {
+  const reviewComments = [
+    { id: 1, user: { login: BOT }, body: '**[필수]** 지적\n\n<!-- abcdef0-1 -->' },
+    { id: 2, user: { login: OWNER }, in_reply_to_id: 1, body: '반려: 의도한 동작' },
+  ]
+  const got = tally([{ reviews: [review('abcdef0123', '필수')], comments: [], reviewComments }], { botLogin: BOT, ownerLogin: OWNER })
+  assert.deepEqual([got.findings, got.rejected, got.unrecorded], [1, 1, 0])
 })
