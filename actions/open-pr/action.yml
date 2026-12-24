@@ -1,5 +1,5 @@
 name: agent open-pr
-description: claude/** push 를 App 명의 draft PR 로 올린다. 열린 PR 이 ready 면 draft 로 되돌린다
+description: 작업 브랜치(feat/**, fix/** 등) push 를 App 명의 draft PR 로 올린다. 열린 PR 이 ready 면 draft 로 되돌린다
 inputs:
   app-id: { required: false, default: '' }
   private-key: { required: false, default: '' }

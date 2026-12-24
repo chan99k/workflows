@@ -4,14 +4,22 @@ import { commitBlock, eligible, parsePlan, recompose, recomposedHead } from '../
 import { decide } from '../lib/review.mjs'
 
 const BOT = 'chan99k-agent[bot]'
-const pr = { state: 'open', draft: true, user: { login: BOT }, head: { sha: 'aaa', ref: 'claude/x', repo: { full_name: 'o/r' } } }
-const target = { pr, repo: 'o/r', botLogin: BOT, sha: 'aaa', timeline: [] }
+const pr = { state: 'open', draft: true, commits: 2, user: { login: BOT }, base: { ref: 'main' }, head: { sha: 'aaa', ref: 'feat/x', repo: { full_name: 'o/r' } } }
+const commit = (message) => ({ commit: { message } })
+const mine = commit('feat: a\n\nRecompose: ok')
+const target = { pr, repo: 'o/r', botLogin: BOT, sha: 'aaa', timeline: [], commits: [mine, mine] }
 
 test('bot 의 draft 작업 브랜치만 대상이다', () => {
   assert.equal(eligible(target), true)
-  for (const change of [{ draft: false }, { state: 'closed' }, { user: { login: 'someone' } }, { head: { ...pr.head, ref: 'feat/x' } }, { head: { ...pr.head, repo: { full_name: 'fork/r' } } }, { head: { ...pr.head, sha: 'bbb' } }]) {
+  for (const change of [{ draft: false }, { state: 'closed' }, { user: { login: 'someone' } }, { head: { ...pr.head, ref: 'main' } }, { head: { ...pr.head, repo: { full_name: 'fork/r' } } }, { head: { ...pr.head, sha: 'bbb' } }]) {
     assert.equal(eligible({ ...target, pr: { ...pr, ...change } }), false, JSON.stringify(change))
   }
+})
+
+test('표시 없는 커밋이 하나라도 있거나 목록이 모자라면 대상이 아니다', () => {
+  assert.equal(eligible({ ...target, commits: [mine, commit('fix: 사람이 고침')] }), false)
+  assert.equal(eligible({ ...target, commits: [mine] }), false)
+  assert.equal(eligible({ ...target, commits: [mine, commit('docs: `Recompose: ok` 설명')] }), false)
 })
 
 test('한 번이라도 ready 였던 PR 은 draft 여도 대상이 아니다', () => {
@@ -22,8 +30,10 @@ const files = [{ filename: 'a.js' }, { filename: 'new.js', previous_filename: 'o
 const verdict = (commits) => JSON.stringify({ findings: [], commits })
 
 test('계획은 바뀐 파일을 빠짐없이 한 번씩 담아야 한다', () => {
-  const ok = parsePlan(verdict([{ message: 'feat: a\n\nCo-Authored-By: x', files: ['a.js'] }, { message: 'refactor: @b', files: ['new.js', 'gone.js'] }]), files)
+  const ok = parsePlan(verdict([{ message: 'feat: a\n\nCo-Authored-By: x\nRecompose: ok', files: ['a.js'] }, { message: 'refactor: @b', files: ['new.js', 'gone.js'] }]), files)
   assert.deepEqual(ok.commits.map((c) => c.message), ['feat: a', 'refactor: @\u200bb'])
+  const marks = parsePlan(verdict([{ message: 'fix: <!-- x -->', files: ['a.js', 'new.js', 'gone.js'] }]), files)
+  assert.equal(marks.commits[0].message, 'fix: <!\u200b-- x --\u200b>')
   for (const commits of [undefined, [], [{ message: 'x', files: ['a.js'] }], [{ message: 'x', files: ['a.js', 'a.js', 'new.js', 'gone.js'] }], [{ message: ' ', files: ['a.js', 'new.js', 'gone.js'] }], [{ message: 'x', files: ['a.js', 'new.js', 'gone.js', 'other'] }]]) {
     assert.ok(parsePlan(verdict(commits), files).problem, JSON.stringify(commits))
   }

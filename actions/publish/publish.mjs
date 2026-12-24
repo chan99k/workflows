@@ -26,7 +26,7 @@ let decision = decide({ ...input, reviewedSha: SHA, headSha: pr.head.sha })
 let reviewed = SHA
 
 // ready 가 되기 전에 커밋을 재정돈한다. 커밋이 하나면 정돈할 것이 없다
-if (decision.ready && pr.commits > 1 && eligible({ pr, repo: REPO, botLogin: BOT_LOGIN, sha: SHA, timeline: ghList(`repos/${REPO}/issues/${PR}/timeline`) })) {
+if (decision.ready && pr.commits > 1 && eligible({ pr, repo: REPO, botLogin: BOT_LOGIN, sha: SHA, timeline: ghList(`repos/${REPO}/issues/${PR}/timeline`), commits: ghList(`repos/${REPO}/pulls/${PR}/commits?per_page=100`) })) {
   try {
     const plan = parsePlan(VERDICT, files)
     if (plan.problem) throw new Error(plan.problem)
