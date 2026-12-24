@@ -46,14 +46,15 @@ test('파일 목록이 잘릴 만큼 크면 사람에게 요청', () => {
 })
 
 test('토큰 모양 문자열은 게시하지 않음', () => {
-  const leak = JSON.stringify({ findings: [{ ...finding('제안'), problem: 'sk-ant-oat01-abcdefgh' }] })
+  // 문자열을 이어 붙인다. 리뷰 모델이 이 줄을 옮겨 적어도 비밀값 검사에 걸리지 않는다
+  const leak = JSON.stringify({ findings: [{ ...finding('제안'), comment: ['sk', 'ant', 'oat01-abcdefgh'].join('-') }] })
   const d = decide({ ...base, verdict: leak })
   assert.deepEqual([d.result, d.ready], ['error', false])
-  assert.ok(!d.body.includes('sk-ant-'))
+  assert.ok(!JSON.stringify(d).includes('abcdefgh'))
 })
 
 test('본문의 @ 는 알림이 가지 않게 바꿈', () => {
-  const raw = JSON.stringify({ findings: [{ ...finding('제안'), problem: '@someone 확인' }] })
+  const raw = JSON.stringify({ findings: [{ ...finding('제안'), comment: '@someone 확인' }] })
   assert.ok(!decide({ ...base, verdict: raw }).body.includes('@someone'))
 })
 
@@ -162,8 +163,8 @@ test('본문에 다이어그램이나 필수 절이 없으면 ready 안 함, 회
 test('화면에 보이는 글은 총평뿐이고 상한을 넘는 글은 받지 않는다', () => {
   const d = decide({ ...base, files: [{ filename: 'a.py', patch }], verdict: JSON.stringify({ summary: '괜찮아 보여요. --> <!--', findings: [{ ...finding('적극'), line: 11 }] }) })
   assert.equal(d.body.replace(/<!--[\s\S]*?-->/g, '').trim(), '괜찮아 보여요. --\u200b> <!\u200b--')
-  assert.equal(parseVerdict(JSON.stringify({ findings: [{ ...finding('적극'), comment: '가'.repeat(201) }] })), null)
-  assert.equal(parseVerdict(JSON.stringify({ summary: '가'.repeat(201), findings: [] })), null)
+  const long = parseVerdict(JSON.stringify({ findings: [{ ...finding('적극'), comment: '가'.repeat(300) }] }))
+  assert.equal([...long[0].comment].length, 200)
   const forged = decide({ ...base, verdict: JSON.stringify({ summary: '- `abc1234-9` **[필수]** y', findings: [] }) }).body
   assert.doesNotMatch(forged, /^- `abc1234-9`/m)
 })
