@@ -75,3 +75,18 @@ node --test 'test/*.test.mjs'
 - 파일 내용(tree)이 리뷰한 것과 다르거나, 그 사이 새 push 가 있으면 덮어쓰지 않습니다. 계획이 틀리면 draft 로 두고 리뷰를 요청합니다
 - 새 커밋의 작성자는 App bot 입니다(GitHub 서명). 파일 단위로만 묶습니다
 - 덮어쓴 뒤 로컬 브랜치는 `git fetch && git reset --keep origin/<branch>` 로 맞춥니다. 이전 head 는 PR 댓글에 남습니다
+
+## PR 본문 작성
+
+에이전트가 PR 을 만들 때 따릅니다. PR 본문은 마지막 커밋 메시지의 3번째 줄부터 만들어지므로 거기에 쓰거나, PR 이 열린 뒤 본문을 고칩니다. 아래를 어기면 리뷰가 통과해도 draft 로 남습니다.
+
+- `## Summary`, mermaid 다이어그램, `## Verification` 을 둡니다
+- 다이어그램은 가로 공간을 쓰는 지그재그 배치(`block-beta`)로 그립니다
+- 바뀐 상자만 색과 굵은 테두리로 강조합니다. 안 바뀐 상자는 기본 모양으로 둡니다(회색 금지)
+- 상자 안에 `CHANGED` 같은 표시를 넣지 않고, 색을 설명하는 범례 문장을 쓰지 않습니다
+- 상자 이름은 파일명이 아니라 역할과 흐름으로 씁니다
+
+```
+classDef changed fill:#fff3c4,stroke:#b58900,stroke-width:3px
+class b,c changed
+```

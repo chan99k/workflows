@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { countBlocked, decide, parseVerdict, positiveInt, protectedPaths, selectPr, stopNotice } from '../lib/review.mjs'
+import { bodyProblems, countBlocked, decide, parseVerdict, positiveInt, protectedPaths, selectPr, stopNotice } from '../lib/review.mjs'
 
 const finding = (tag) => ({ tag, file: 'a.py', line: 3, comment: '지적', basis: '근거' })
 const verdict = (...tags) => JSON.stringify({ findings: tags.map(finding) })
@@ -160,11 +160,16 @@ test('인라인으로 달아도 본문에 번호 줄이 남아 회차 집계가 
 })
 
 test('본문에 다이어그램이나 필수 절이 없으면 ready 안 함, 회차로 세지 않음', () => {
-  const good = '## Summary\r\n\r\n```mermaid\r\nflowchart LR\r\n```\r\n\r\n## Verification\r\n'
+  const diagram = (...lines) => ['## Summary', '', '```mermaid', 'flowchart LR', ...lines, '```', '', '## Verification', ''].join('\r\n')
+  const good = diagram('  a-->b', '  classDef changed fill:#fff3c4', '  class b changed')
   assert.equal(decide({ ...base, prBody: good }).result, 'pass')
   const bad = decide({ ...base, prBody: '## Summary\n' })
   assert.deepEqual([bad.result, bad.ready, bad.requestOwner], ['format', false, false])
-  assert.match(bad.body, /mermaid 다이어그램, `## Verification`/)
+  assert.match(bad.body, /mermaid 다이어그램 없음, `## Verification` 없음/)
+  for (const ok of [diagram('  a:::changed-->b', '  classDef changed stroke:#b58900'), diagram('  style b fill:#fff3c4')]) assert.deepEqual(bodyProblems(ok), [])
+  for (const plain of [diagram('  a-->b'), diagram('  classDef changed fill:#fff3c4', '  a-->b')]) assert.deepEqual(bodyProblems(plain), ['다이어그램에 강조한 상자 없음'])
+  for (const legend of ['색이 있는 부분이 이번 변경입니다.', '별도 색깔로 강조한 부분을 이번 변경에서 다룹니다.']) assert.deepEqual(bodyProblems(`${good}\n${legend}`), ['색을 설명하는 범례 문장 있음'])
+  assert.deepEqual(bodyProblems(`${good}\n테마 색상 설정을 변경했습니다.`), [])
 })
 
 test('화면에 보이는 글은 총평뿐이고 상한을 넘는 글은 받지 않는다', () => {
