@@ -1,5 +1,5 @@
 import { appendFileSync } from 'node:fs'
-import { fixesLeft } from '../../lib/fix.mjs'
+import { shouldFix } from '../../lib/fix.mjs'
 import { gh, ghList } from '../../lib/gh.mjs'
 import { notify, slackText } from '../../lib/notify.mjs'
 import { coAuthors, commitBlock, commitList, eligible, entangled, marker, parsePlan, recompose, recomposedHead } from '../../lib/recompose.mjs'
@@ -44,6 +44,7 @@ const rewritable = () => {
 }
 // 자동 수정과 재정돈은 레포 변수 AGENT_AUTOFIX_ENABLED=true 일 때만 한다. 리뷰와 ready 전환은 이 값과 무관하다
 const autofix = AUTOFIX === 'true'
+if (!autofix) console.log('::notice::자동 수정과 재정돈은 꺼져 있습니다(AGENT_AUTOFIX_ENABLED 가 true 가 아님)')
 const originals = autofix && decision.ready && pr.commits > 1 ? rewritable() : null
 if (originals) {
   try {
@@ -105,8 +106,8 @@ if (decision.ready && pr.draft) gh(['pr', 'ready', PR, '--repo', REPO])
 if (!decision.ready && !pr.draft) gh(['pr', 'ready', PR, '--undo', '--repo', REPO])
 
 // [필수]로 막혔고 중단이 아니면 구현 에이전트에게 넘긴다. 대상은 재정돈과 같다(사람이 본 적 없는 봇 PR). 커밋을 더할 뿐이라 겹침은 보지 않는다
+// 바깥 조건은 shouldFix 와 겹치지만, 해당 없을 때 커밋과 timeline 조회를 건너뛴다
 if (autofix && decision.result === 'blocked' && !decision.stop) {
-  const commits = prCommits()
-  const fix = eligible({ pr, repo: REPO, botLogin: BOT_LOGIN, sha: SHA, timeline: ghList(`repos/${REPO}/issues/${PR}/timeline`), commits }) && fixesLeft(commits, input.maxBlocked)
-  if (fix) appendFileSync(GITHUB_OUTPUT, 'fix=true\n')
+  const target = { pr, repo: REPO, botLogin: BOT_LOGIN, sha: SHA, commits: prCommits(), timeline: ghList(`repos/${REPO}/issues/${PR}/timeline`) }
+  if (shouldFix({ autofix, decision, maxBlocked: input.maxBlocked, ...target })) appendFileSync(GITHUB_OUTPUT, 'fix=true\n')
 }
