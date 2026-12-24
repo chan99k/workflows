@@ -21,7 +21,7 @@ runs:
         BOT_LOGIN: ${{ inputs.bot-login }}
       run: |
         rm -rf agent-stack
-        [ "$STACK" != "true" ] || node "$GITHUB_ACTION_PATH/stack.mjs"
+        [ "$STACK" != "true" ] || node "$GITHUB_ACTION_PATH/stack.mjs" || { rm -rf agent-stack; echo "::warning::위에 쌓인 PR 을 읽지 못해 이 PR 만 보고 리뷰합니다"; }
     - id: load
       shell: bash
       env:
