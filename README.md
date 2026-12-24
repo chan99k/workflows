@@ -55,7 +55,7 @@ abcdef0-3 뒤집음
 
 1. 레포 변수 `AGENT_REVIEW_ENABLED=true`
 2. 환경 `agent-pr`: 변수 `GH_APP_ID`, 시크릿 `GH_APP_PRIVATE_KEY`, `CLAUDE_CODE_OAUTH_TOKEN`
-3. App 을 레포에 설치 (Contents 읽기, Pull requests 쓰기)
+3. App 을 레포에 설치 (Contents 쓰기, Pull requests 쓰기). Contents 쓰기는 커밋 재정돈이 씁니다
 4. `examples/` 의 호출 파일 두 개를 복사. 호출은 `@main` 을 가리킨다(공개하면 tag 나 SHA 로 고정). 테스트 workflow 이름은 `test`, `pull_request` 로 시작
 
 이 레포가 비공개인 동안에는 Settings > Actions > General > Access 에서 같은 소유자의 레포에 공유를 켜야 한다.
