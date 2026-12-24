@@ -1,0 +1,23 @@
+name: agent-review replies
+description: 이전 지적과 답글을 previous-findings.md 로 쓴다
+inputs:
+  pr: { required: true }
+  bot-login: { required: true }
+  reviewer-login: { required: true }
+  github-token: { required: true }
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.github-token }}
+        REPO: ${{ github.repository }}
+        PR: ${{ inputs.pr }}
+        BOT_LOGIN: ${{ inputs.bot-login }}
+        REVIEWER_LOGIN: ${{ inputs.reviewer-login }}
+        OWNER_LOGIN: ${{ github.repository_owner }}
+        OUT: ${{ github.workspace }}/previous-findings.md
+      run: |
+        set -euo pipefail
+        rm -f "$OUT"
+        node "$GITHUB_ACTION_PATH/history.mjs"

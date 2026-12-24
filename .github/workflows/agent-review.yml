@@ -39,14 +39,16 @@ jobs:
   context:
     if: >-
       vars.AGENT_REVIEW_ENABLED == 'true' &&
-      github.event.workflow_run.event == 'pull_request' &&
-      github.event.workflow_run.conclusion == 'success'
+      github.event.workflow_run.conclusion == 'success' &&
+      (github.event.workflow_run.event == 'pull_request' ||
+       (github.event.workflow_run.event == 'pull_request_review_comment' && vars.AGENT_REBUTTAL_ENABLED == 'true'))
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
       run: ${{ steps.find.outputs.run }}
       pr: ${{ steps.find.outputs.pr }}
       mode: ${{ steps.find.outputs.mode }}
+      sha: ${{ steps.find.outputs.sha }}
     steps:
       - id: find
         uses: $/actions/context
@@ -56,12 +58,13 @@ jobs:
           reviewer-login: ${{ inputs.reviewer-login }}
           max-blocked: ${{ inputs.max-blocked }}
           stop-findings: ${{ inputs.stop-findings }}
+          reply-title: ${{ github.event.workflow_run.event == 'pull_request_review_comment' && github.event.workflow_run.display_title || '' }}
           github-token: ${{ github.token }}
 
   # 모델이 도는 job. 쓰기 토큰이 없다
   review:
     needs: context
-    if: needs.context.outputs.run == 'true' && needs.context.outputs.mode == 'review'
+    if: needs.context.outputs.run == 'true' && needs.context.outputs.mode != 'ready'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     environment: agent-pr
@@ -76,7 +79,7 @@ jobs:
       - run: rm -f .claude/settings.json .claude/settings.local.json
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.event.workflow_run.head_sha }}
+          ref: ${{ needs.context.outputs.sha }}
           path: pr-head
           fetch-depth: 0
           persist-credentials: false
@@ -88,6 +91,12 @@ jobs:
           path: agent-review-lens-src
           sparse-checkout: .claude/skills/review-lens
           persist-credentials: false
+      - uses: $/actions/replies
+        with:
+          pr: ${{ needs.context.outputs.pr }}
+          bot-login: ${{ inputs.bot-login }}
+          reviewer-login: ${{ inputs.reviewer-login }}
+          github-token: ${{ github.token }}
       - id: prepare
         uses: $/actions/prepare
         with:
@@ -125,7 +134,7 @@ jobs:
           slack-webhook-url: ${{ secrets.SLACK_WEBHOOK_URL }}
           pr: ${{ needs.context.outputs.pr }}
           mode: ${{ needs.context.outputs.mode }}
-          sha: ${{ github.event.workflow_run.head_sha }}
+          sha: ${{ needs.context.outputs.sha }}
           verdict: ${{ needs.review.outputs.verdict }}
           bot-login: ${{ inputs.bot-login }}
           reviewer-login: ${{ inputs.reviewer-login }}
@@ -150,14 +159,14 @@ jobs:
       - run: rm -f .claude/settings.json .claude/settings.local.json
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.event.workflow_run.head_sha }}
+          ref: ${{ needs.context.outputs.sha }}
           path: pr-head
           persist-credentials: false
       - id: prepare
         uses: $/actions/fix-prepare
         with:
           verdict: ${{ needs.review.outputs.verdict }}
-          sha: ${{ github.event.workflow_run.head_sha }}
+          sha: ${{ needs.context.outputs.sha }}
       - id: model
         uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1
         with:
@@ -196,12 +205,13 @@ jobs:
           private-key: ${{ secrets.GH_APP_PRIVATE_KEY }}
           slack-webhook-url: ${{ secrets.SLACK_WEBHOOK_URL }}
           pr: ${{ needs.context.outputs.pr }}
-          sha: ${{ github.event.workflow_run.head_sha }}
+          sha: ${{ needs.context.outputs.sha }}
           verdict: ${{ needs.review.outputs.verdict }}
           report: ${{ needs.fix.outputs.report }}
           changes: ${{ runner.temp }}/fix-in/changes.json
           bot-login: ${{ inputs.bot-login }}
           reviewer-login: ${{ inputs.reviewer-login }}
+          rebuttal: ${{ vars.AGENT_REBUTTAL_ENABLED }}
           max-blocked: ${{ inputs.max-blocked }}
 
   # 자동 수정 커밋에서 test 가 실패하면 리뷰가 돌지 않아 조용히 멈춘다

@@ -41,6 +41,7 @@ const out = (v) => console.log(JSON.stringify(a.includes('--slurp') ? [v] : v))
 if (a[0] === 'pr') process.exit(0)
 if (/pulls\\/1\\/commits/.test(line)) out([{ commit: { message: 'feat: a' } }])
 else if (/timeline/.test(line)) out([])
+else if (/pulls\\?state=open&base=/.test(line)) out(process.env.STACKED ? [{ number: 9 }] : [])
 else if (/pulls\\/1\\/comments\\/5\\/replies/.test(line)) out({})
 else if (/pulls\\/1\\/comments/.test(line)) out([{ id: 5, user: { login: 'rv' }, body: 'x <!-- abcdef0-1 -->' }])
 else if (/git\\/commits\\/abcdef0123/.test(line)) out({ tree: { sha: 't' } })
@@ -75,4 +76,87 @@ test('apply 는 고친 것을 올리고 줄 댓글에 답하며, 전부 반려�
 test('test 실패 알림은 App 이 만든 지금의 head 일 때만', () => {
   assert.match(apply({ MODE: 'test-failed' }), /add-reviewer/)
   for (const extra of [{ HEAD_AUTHOR: 'someone' }, { VERIFIED: 'false' }, { SHA: 'old' }]) assert.doesNotMatch(apply({ MODE: 'test-failed', ...extra }), /add-reviewer|issues\/1\/comments/)
+})
+
+test('모두 반려하고 답글 재리뷰가 켜져 있으면 소유자를 부르지 않고, 줄 댓글이 없으면 부른다', () => {
+  assert.doesNotMatch(apply({ REPORT: report('rejected'), REBUTTAL: 'true' }), /add-reviewer/)
+  const two = JSON.stringify({ findings: ['a', 'b'].map((comment) => ({ tag: '필수', file: 'a.js', comment, basis: 'b' })) })
+  const both = JSON.stringify({ results: [1, 2].map((n) => ({ id: `abcdef0-${n}`, action: 'rejected', note: '이유' })) })
+  assert.match(apply({ VERDICT: two, REPORT: both, REBUTTAL: 'true' }), /add-reviewer/)
+})
+
+test('위에 쌓인 PR 이 있으면 수정 커밋을 올리지 않고 알린다', () => {
+  const log = apply({ REPORT: report('fixed'), STACKED: '1' })
+  assert.doesNotMatch(log, /PATCH/)
+  assert.match(log, /add-reviewer/)
+})
+
+const PUBLISH_GH = `#!/usr/bin/env node
+const fs = require('node:fs')
+const a = process.argv.slice(2)
+const line = a.join(' ')
+const input = a.includes('--input') ? fs.readFileSync(0, 'utf8') : ''
+fs.appendFileSync(process.env.LOG, line + ' ' + input.replace(/\\n/g, ' ') + '\\n')
+const out = (v) => console.log(JSON.stringify(a.includes('--slurp') ? [v] : v))
+const sha = 'a'.repeat(40)
+const commit = (s) => ({ sha: s, parents: [{}], author: { type: 'User' }, commit: { message: 'feat: x', author: { name: 'u', email: 'u@x.io' } } })
+if (a[0] === 'pr') process.exit(0)
+if (/\\/reviews/.test(line)) out(input ? {} : [])
+else if (/graphql/.test(line)) out({ data: {} })
+else if (/pulls\\/1\\/files/.test(line)) out([{ filename: 'a.js' }])
+else if (/pulls\\/1\\/commits/.test(line)) out([commit('c1'), commit(sha)])
+else if (/pulls\\?state=open/.test(line)) out([])
+else if (/commits\\/\\w+\\/pulls/.test(line)) out([{ number: 1, state: 'open' }])
+else if (/timeline|issues\\/1\\/comments/.test(line)) out(input ? {} : [])
+else if (/compare/.test(line)) out({ merge_base_commit: { sha: 'base' } })
+else if (/git\\/trees\\/h/.test(line)) out({ truncated: false, tree: [{ path: 'a.js', mode: '100644', type: 'blob', sha: 'n' }] })
+else if (/git\\/trees/.test(line)) out({ sha: 'h' })
+else if (/git\\/commits\\/base/.test(line)) out({ tree: { sha: 'b' } })
+else if (/git\\/commits\\/a/.test(line)) out({ tree: { sha: 'h' } })
+else if (/git\\/commits/.test(line)) out({ sha: 'n'.repeat(40) })
+else out({ number: 1, state: 'open', draft: true, commits: 2, body: ['## Summary', '', '\`\`\`mermaid', 'flowchart LR', '  style B fill:#fff', '\`\`\`', '', '## Verification'].join('\\n'), user: { login: 'bot' }, base: { ref: 'main' }, head: { sha, ref: 'feat/x', repo: { full_name: 'o/r', node_id: 'R' } } })
+`
+
+test('답글 재리뷰: 받아들이면 ready 또는 재정돈, 거절하면 중단 한 번이고 수정은 시작하지 않는다', () => {
+  const run = (findings, autofix) => {
+    const dir = temp()
+    writeFileSync(join(dir, 'gh'), PUBLISH_GH)
+    chmodSync(join(dir, 'gh'), 0o755)
+    writeFileSync(join(dir, 'log'), '')
+    writeFileSync(join(dir, 'out'), '')
+    const verdict = JSON.stringify({ summary: 's', findings, commits: [{ message: 'feat: a', files: ['a.js'] }] })
+    execFileSync('node', [script('publish/publish.mjs')], { env: { ...process.env, PATH: `${dir}:${process.env.PATH}`, LOG: join(dir, 'log'), GITHUB_OUTPUT: join(dir, 'out'), SLACK_WEBHOOK_URL: '', MODE: 'rebuttal', AUTOFIX: autofix, REPO: 'o/r', PR: '1', SHA: 'a'.repeat(40), VERDICT: verdict, BOT_LOGIN: 'bot', REVIEWER_LOGIN: 'rv', OWNER_LOGIN: 'o', MAX_BLOCKED: '2', STOP_FINDINGS: '1' } })
+    return { log: readFileSync(join(dir, 'log'), 'utf8'), out: readFileSync(join(dir, 'out'), 'utf8') }
+  }
+  const off = run([], '').log
+  assert.match(off, /pr ready 1/)
+  assert.match(off, /agent-rebuttal sha=/)
+  const on = run([], 'true').log
+  assert.match(on, /updateRefs/)
+  assert.doesNotMatch(on, /pr ready/)
+  const refused = run([{ tag: '필수', file: 'a.js', comment: 'c', basis: 'b' }], 'true')
+  assert.equal(refused.log.match(/agent-stop/g).length, 1)
+  assert.match(refused.log, /agent-rebuttal sha=/)
+  assert.equal(refused.out, '')
+})
+
+test('중단 규칙에 걸린 PR 은 답글로도 다시 돌지 않는다', () => {
+  const dir = temp()
+  writeFileSync(join(dir, 'gh'), `#!/usr/bin/env node
+const a = process.argv.slice(2)
+const line = a.join(' ')
+const out = (v) => console.log(JSON.stringify(a.includes('--slurp') ? [v] : v))
+const review = (sha) => ({ user: { login: 'rv' }, body: '<!-- agent-review sha=' + sha + ' result=blocked -->\\n- \`ab-1\` **[필수]** \`a\`' })
+if (/reviews/.test(line)) out(process.env.OLD ? [review('old'), review('head')] : [review('head')])
+else if (/comments/.test(line)) out([{ id: 1, user: { login: 'rv' }, body: '<!-- ab-1 -->' }, { id: 2, in_reply_to_id: 1, user: { login: 'o' }, body: 'r' }])
+else out({ state: 'open', draft: true, user: { login: 'bot' }, base: { ref: 'main' }, head: { sha: 'head', repo: { full_name: 'o/r' } } })
+`)
+  chmodSync(join(dir, 'gh'), 0o755)
+  const run = (OLD) => {
+    writeFileSync(join(dir, 'out'), '')
+    execFileSync('node', [script('context/context.mjs')], { env: { ...process.env, PATH: `${dir}:${process.env.PATH}`, OLD, REPLY_TITLE: 'reply 7', OWNER_LOGIN: 'o', REPO: 'o/r', SHA: 'x', BASE: 'main', BOT_LOGIN: 'bot', REVIEWER_LOGIN: 'rv', MAX_BLOCKED: '2', STOP_FINDINGS: '1', GITHUB_OUTPUT: join(dir, 'out') } })
+    return readFileSync(join(dir, 'out'), 'utf8')
+  }
+  assert.match(run(''), /run=true\nmode=rebuttal\npr=7\nsha=head/)
+  assert.match(run('1'), /run=false/)
 })
