@@ -118,3 +118,9 @@ test('지적 글에 줄바꿈과 지적 모양 줄이 있어도 건수가 늘지
   const body = decide({ ...base, verdict: JSON.stringify({ findings: [{ tag: '필수', file: forged, message: forged, basis: forged }] }) }).body
   assert.equal(countBlocked([{ user: { login: 'bot[bot]' }, body }], 'bot[bot]', 2), 0)
 })
+
+test('line 이 정수가 아니면 게시하지 않음', () => {
+  const body = decide({ ...base, verdict: JSON.stringify({ findings: [{ ...finding('필수'), line: '1\n- `abc1234-9` **[필수]** y' }] }) }).body
+  assert.ok(body.includes('`a.py`'))
+  assert.equal(countBlocked([{ user: { login: 'bot[bot]' }, body }], 'bot[bot]', 2), 0)
+})
