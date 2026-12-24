@@ -1,12 +1,12 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { commitBlock, eligible, parsePlan, recompose, recomposedHead } from '../lib/recompose.mjs'
+import { coAuthors, commitBlock, eligible, entangled, parsePlan, recompose, recomposedHead } from '../lib/recompose.mjs'
 import { decide } from '../lib/review.mjs'
 
 const BOT = 'chan99k-agent[bot]'
 const pr = { state: 'open', draft: true, commits: 2, user: { login: BOT }, base: { ref: 'main' }, head: { sha: 'aaa', ref: 'feat/x', repo: { full_name: 'o/r' } } }
 const commit = (message) => ({ commit: { message } })
-const mine = commit('feat: a\n\nRecompose: ok')
+const mine = commit('feat: a')
 const target = { pr, repo: 'o/r', botLogin: BOT, sha: 'aaa', timeline: [], commits: [mine, mine] }
 
 test('bot 의 draft 작업 브랜치만 대상이다', () => {
@@ -16,10 +16,21 @@ test('bot 의 draft 작업 브랜치만 대상이다', () => {
   }
 })
 
-test('표시 없는 커밋이 하나라도 있거나 목록이 모자라면 대상이 아니다', () => {
-  assert.equal(eligible({ ...target, commits: [mine, commit('fix: 사람이 고침')] }), false)
+test('누가 만든 커밋이든 대상이고, 목록이 모자라면 아니다', () => {
+  assert.equal(eligible({ ...target, commits: [mine, commit('fix: 사람이 고침')] }), true)
   assert.equal(eligible({ ...target, commits: [mine] }), false)
-  assert.equal(eligible({ ...target, commits: [mine, commit('docs: `Recompose: ok` 설명')] }), false)
+})
+
+test('merge 커밋이나 겹치는 PR 이 있으면 다시 쓰지 않는다', () => {
+  const one = { parents: [{}] }
+  assert.equal(entangled({ commits: [one, one], others: [] }), null)
+  assert.ok(entangled({ commits: [one, { parents: [{}, {}] }], others: [] }))
+  assert.ok(entangled({ commits: [one], others: [7] }))
+})
+
+test('사람 작성자만 공동 작성자로 한 번씩 남긴다', () => {
+  const by = (email, message = 'm', type = 'User') => ({ author: { type }, commit: { message, author: { name: 'n', email } } })
+  assert.deepEqual(coAuthors([by('a@x.io'), by('A@x.io', 'm\n\nCo-Authored-By: Claude <noreply@anthropic.com>\nCo-authored-by: p <p@x.io>'), by('1+app[bot]@users.noreply.github.com'), by('b@x.io', 'm', 'Bot')]), ['Co-authored-by: n <A@x.io>', 'Co-authored-by: p <p@x.io>'])
 })
 
 test('한 번이라도 ready 였던 PR 은 draft 여도 대상이 아니다', () => {
@@ -30,7 +41,7 @@ const files = [{ filename: 'a.js' }, { filename: 'new.js', previous_filename: 'o
 const verdict = (commits) => JSON.stringify({ findings: [], commits })
 
 test('계획은 바뀐 파일을 빠짐없이 한 번씩 담아야 한다', () => {
-  const ok = parsePlan(verdict([{ message: 'feat: a\n\nCo-Authored-By: x\nRecompose: ok', files: ['a.js'] }, { message: 'refactor: @b', files: ['new.js', 'gone.js'] }]), files)
+  const ok = parsePlan(verdict([{ message: 'feat: a\n\nCo-Authored-By: x\nAgent-Fix: yes', files: ['a.js'] }, { message: 'refactor: @b', files: ['new.js', 'gone.js'] }]), files)
   assert.deepEqual(ok.commits.map((c) => c.message), ['feat: a', 'refactor: @\u200bb'])
   const marks = parsePlan(verdict([{ message: 'fix: <!-- x -->', files: ['a.js', 'new.js', 'gone.js'] }]), files)
   assert.equal(marks.commits[0].message, 'fix: <!\u200b-- x --\u200b>')
@@ -78,6 +89,12 @@ test('계획대로 커밋을 쌓고 작성자를 넘기지 않는다(GitHub 가 
   assert.equal(out.head, 'c2')
   assert.deepEqual(api.made.map((c) => [c.message, c.parents]), [['feat: a', ['base']], ['refactor: b', ['c1']]])
   assert.ok(api.made.every((c) => !('author' in c) && !('committer' in c)))
+})
+
+test('공동 작성자는 새 커밋마다 붙는다', () => {
+  const api = fake(head, base)
+  recompose({ rest: api.rest, repo: 'o/r', base: 'main', sha: 'head', files, commits: plan, trailers: ['Co-authored-by: n <a@x.io>'] })
+  assert.ok(api.made.every((c) => c.message.endsWith('\n\nCo-authored-by: n <a@x.io>')))
 })
 
 test('최종 tree 가 리뷰한 tree 와 다르면 실패한다', () => {

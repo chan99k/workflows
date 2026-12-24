@@ -1,9 +1,11 @@
+import { appendFileSync } from 'node:fs'
+import { fixesLeft } from '../../lib/fix.mjs'
 import { gh, ghList } from '../../lib/gh.mjs'
 import { notify, slackText } from '../../lib/notify.mjs'
-import { commitBlock, commitList, eligible, marker, parsePlan, recompose, recomposedHead } from '../../lib/recompose.mjs'
+import { coAuthors, commitBlock, commitList, eligible, entangled, marker, parsePlan, recompose, recomposedHead } from '../../lib/recompose.mjs'
 import { countBlocked, decide, positiveInt, stopNotice } from '../../lib/review.mjs'
 
-const { MODE, REPO, PR, SHA, VERDICT, BOT_LOGIN, REVIEWER_LOGIN, REVIEW_TOKEN, OWNER_LOGIN, MAX_BLOCKED, STOP_FINDINGS, SLACK_WEBHOOK_URL, REVIEW_MINT_FAILED } = process.env
+const { MODE, REPO, PR, SHA, VERDICT, BOT_LOGIN, REVIEWER_LOGIN, REVIEW_TOKEN, OWNER_LOGIN, MAX_BLOCKED, STOP_FINDINGS, SLACK_WEBHOOK_URL, REVIEW_MINT_FAILED, GITHUB_OUTPUT } = process.env
 const alert = (message) => notify(SLACK_WEBHOOK_URL, slackText({ repo: REPO, pr: PR, message }))
 // 리뷰 App 을 쓰기 전의 리뷰와 토큰이 없어 대신 게시한 리뷰도 회차에 센다
 const reviewers = [BOT_LOGIN, REVIEWER_LOGIN]
@@ -30,13 +32,24 @@ let decision = decide({ ...input, reviewedSha: SHA, headSha: pr.head.sha })
 let reviewed = SHA
 
 // ready 가 되기 전에 커밋을 재정돈한다. 커밋이 하나면 정돈할 것이 없다
-if (decision.ready && pr.commits > 1 && eligible({ pr, repo: REPO, botLogin: BOT_LOGIN, sha: SHA, timeline: ghList(`repos/${REPO}/issues/${PR}/timeline`), commits: ghList(`repos/${REPO}/pulls/${PR}/commits?per_page=100`) })) {
+const prCommits = () => ghList(`repos/${REPO}/pulls/${PR}/commits?per_page=100`)
+const rewritable = () => {
+  const commits = prCommits()
+  if (!eligible({ pr, repo: REPO, botLogin: BOT_LOGIN, sha: SHA, timeline: ghList(`repos/${REPO}/issues/${PR}/timeline`), commits })) return null
+  const stacked = ghList(`repos/${REPO}/pulls?state=open&base=${encodeURIComponent(pr.head.ref)}`)
+  const sharing = commits.flatMap((c) => ghList(`repos/${REPO}/commits/${c.sha}/pulls`)).filter((p) => p.state === 'open')
+  const why = entangled({ commits, others: [...new Set([...stacked, ...sharing].map((p) => p.number).filter((n) => n !== pr.number))] })
+  if (why) console.log(`::notice::커밋을 재정돈하지 않습니다: ${why}`)
+  return why ? null : commits
+}
+const originals = decision.ready && pr.commits > 1 ? rewritable() : null
+if (originals) {
   try {
     const plan = parsePlan(VERDICT, files)
     if (plan.problem) throw new Error(plan.problem)
-    const made = recompose({ rest, repo: REPO, base: pr.base.ref, sha: SHA, files, commits: plan.commits })
+    const made = recompose({ rest, repo: REPO, base: pr.base.ref, sha: SHA, files, commits: plan.commits, trailers: coAuthors(originals) })
     // 표식을 먼저 남긴다. 브랜치를 옮긴 뒤 실패해도 다음 실행이 또 다시 쓰지 않는다
-    rest(`repos/${REPO}/issues/${PR}/comments`, { body: `${marker(made.head, SHA)}\n커밋을 ${made.commits.length}개로 재정돈합니다(파일 내용은 같습니다). 이전 head: ${SHA}\n\n${commitList(made.commits)}\n\ntest 가 통과하면 ready 로 바꿉니다.` })
+    rest(`repos/${REPO}/issues/${PR}/comments`, { body: `${marker(made.head, SHA)}\n커밋을 ${made.commits.length}개로 재정돈합니다(파일 내용은 같습니다). 이전 head: ${SHA}\n\n${commitList(made.commits)}\n\ntest 가 통과하면 ready 로 바꿉니다.\n\n로컬 브랜치는 아래 명령으로 맞춥니다(push 하지 않은 커밋은 새 head 위로 옮겨집니다).\n\n\`\`\`\ngit fetch && git rebase --onto origin/${pr.head.ref} ${SHA}\n\`\`\`` })
     // beforeOid 가 리뷰한 commit 일 때만 옮긴다. 그 사이 push 가 있었으면 실패한다
     rest('graphql', {
       query: 'mutation($input: UpdateRefsInput!) { updateRefs(input: $input) { clientMutationId } }',
@@ -88,3 +101,10 @@ if (view().head.sha !== reviewed) process.exit(0)
 if (decision.requestOwner) gh(['pr', 'edit', PR, '--repo', REPO, '--add-reviewer', OWNER_LOGIN])
 if (decision.ready && pr.draft) gh(['pr', 'ready', PR, '--repo', REPO])
 if (!decision.ready && !pr.draft) gh(['pr', 'ready', PR, '--undo', '--repo', REPO])
+
+// [필수]로 막혔고 중단이 아니면 구현 에이전트에게 넘긴다. 대상은 재정돈과 같다(사람이 본 적 없는 봇 PR). 커밋을 더할 뿐이라 겹침은 보지 않는다
+if (decision.result === 'blocked' && !decision.stop) {
+  const commits = prCommits()
+  const fix = eligible({ pr, repo: REPO, botLogin: BOT_LOGIN, sha: SHA, timeline: ghList(`repos/${REPO}/issues/${PR}/timeline`), commits }) && fixesLeft(commits, input.maxBlocked)
+  if (fix) appendFileSync(GITHUB_OUTPUT, 'fix=true\n')
+}

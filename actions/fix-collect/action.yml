@@ -1,0 +1,10 @@
+name: agent-fix collect
+description: 모델이 고친 파일을 모은다
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: |
+        set -euo pipefail
+        mkdir -p "$RUNNER_TEMP/fix-out"
+        GIT_DIR_PATH="$RUNNER_TEMP/fix.git" WORK_TREE="$PWD/pr-head" OUT="$RUNNER_TEMP/fix-out/changes.json" node "$GITHUB_ACTION_PATH/collect.mjs"

@@ -1,0 +1,20 @@
+{
+  "type": "object",
+  "required": ["results"],
+  "additionalProperties": false,
+  "properties": {
+    "results": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "action", "note"],
+        "additionalProperties": false,
+        "properties": {
+          "id": { "type": "string" },
+          "action": { "enum": ["fixed", "rejected"] },
+          "note": { "type": "string", "maxLength": 500 }
+        }
+      }
+    }
+  }
+}

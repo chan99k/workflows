@@ -112,8 +112,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     environment: agent-pr
+    outputs:
+      fix: ${{ steps.publish.outputs.fix }}
     steps:
-      - uses: $/actions/publish
+      - id: publish
+        uses: $/actions/publish
         with:
           app-id: ${{ vars.GH_APP_ID }}
           private-key: ${{ secrets.GH_APP_PRIVATE_KEY }}
@@ -128,3 +131,108 @@ jobs:
           reviewer-login: ${{ inputs.reviewer-login }}
           max-blocked: ${{ inputs.max-blocked }}
           stop-findings: ${{ inputs.stop-findings }}
+
+  # 구현 에이전트. 리뷰와 마찬가지로 쓰기 토큰이 없고, pr-head 아래 파일만 고친다
+  fix:
+    needs: [context, review, publish]
+    if: ${{ !cancelled() && needs.publish.outputs.fix == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: agent-pr
+    outputs:
+      report: ${{ steps.model.outputs.structured_output }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+      - run: rm -f .claude/settings.json .claude/settings.local.json
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          path: pr-head
+          persist-credentials: false
+      - id: prepare
+        uses: $/actions/fix-prepare
+        with:
+          verdict: ${{ needs.review.outputs.verdict }}
+          sha: ${{ github.event.workflow_run.head_sha }}
+      - id: model
+        uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          github_token: ${{ github.token }}
+          allowed_bots: ${{ inputs.allowed-bot }}
+          prompt: ${{ steps.prepare.outputs.prompt }}
+          claude_args: |
+            --permission-mode dontAsk
+            --allowedTools "Read(./**),Grep,Glob,Edit(./pr-head/**)"
+            --disallowedTools "Bash,NotebookEdit,WebFetch,WebSearch,Task,Read(//proc/**),Edit(./pr-head/.git/**),Edit(./pr-head/.github/**),Edit(./pr-head/.claude/**)"
+            --json-schema '${{ steps.prepare.outputs.schema }}'
+      - uses: $/actions/fix-collect
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: agent-fix
+          path: ${{ runner.temp }}/fix-out/changes.json
+          retention-days: 1
+
+  # 모델 job 이 실패해도 돌아서 알린다
+  apply:
+    needs: [context, review, publish, fix]
+    if: ${{ !cancelled() && needs.publish.outputs.fix == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: agent-pr
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: needs.fix.result == 'success'
+        with:
+          name: agent-fix
+          path: ${{ runner.temp }}/fix-in
+      - uses: $/actions/fix-apply
+        with:
+          app-id: ${{ vars.GH_APP_ID }}
+          private-key: ${{ secrets.GH_APP_PRIVATE_KEY }}
+          slack-webhook-url: ${{ secrets.SLACK_WEBHOOK_URL }}
+          pr: ${{ needs.context.outputs.pr }}
+          sha: ${{ github.event.workflow_run.head_sha }}
+          verdict: ${{ needs.review.outputs.verdict }}
+          report: ${{ needs.fix.outputs.report }}
+          changes: ${{ runner.temp }}/fix-in/changes.json
+          bot-login: ${{ inputs.bot-login }}
+          reviewer-login: ${{ inputs.reviewer-login }}
+          max-blocked: ${{ inputs.max-blocked }}
+
+  # 자동 수정 커밋에서 test 가 실패하면 리뷰가 돌지 않아 조용히 멈춘다
+  fix-failed:
+    if: >-
+      vars.AGENT_REVIEW_ENABLED == 'true' &&
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.conclusion == 'failure' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      contains(github.event.workflow_run.head_commit.message, 'Agent-Fix: yes')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: agent-pr
+    steps:
+      - id: find
+        uses: $/actions/context
+        with:
+          sha: ${{ github.event.workflow_run.head_sha }}
+          bot-login: ${{ inputs.bot-login }}
+          reviewer-login: ${{ inputs.reviewer-login }}
+          max-blocked: ${{ inputs.max-blocked }}
+          stop-findings: ${{ inputs.stop-findings }}
+          github-token: ${{ github.token }}
+      - uses: $/actions/fix-apply
+        if: steps.find.outputs.pr != ''
+        with:
+          app-id: ${{ vars.GH_APP_ID }}
+          private-key: ${{ secrets.GH_APP_PRIVATE_KEY }}
+          slack-webhook-url: ${{ secrets.SLACK_WEBHOOK_URL }}
+          mode: test-failed
+          pr: ${{ steps.find.outputs.pr }}
+          sha: ${{ github.event.workflow_run.head_sha }}
+          bot-login: ${{ inputs.bot-login }}
+          reviewer-login: ${{ inputs.reviewer-login }}
+          max-blocked: ${{ inputs.max-blocked }}
