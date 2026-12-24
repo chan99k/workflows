@@ -44,7 +44,7 @@ else if (/timeline/.test(line)) out([])
 else if (/pulls\\/1\\/comments\\/5\\/replies/.test(line)) out({})
 else if (/pulls\\/1\\/comments/.test(line)) out([{ id: 5, user: { login: 'rv' }, body: 'x <!-- abcdef0-1 -->' }])
 else if (/git\\/commits\\/abcdef0123/.test(line)) out({ tree: { sha: 't' } })
-else if (/repos\\/o\\/r\\/commits\\//.test(line)) out({ author: { login: process.env.HEAD_AUTHOR } })
+else if (/repos\\/o\\/r\\/commits\\//.test(line)) out({ author: { login: process.env.HEAD_AUTHOR }, commit: { verification: { verified: process.env.VERIFIED === 'true' } } })
 else if (input) out({ sha: 'newsha1' })
 else out({ state: 'open', draft: true, commits: 1, user: { login: 'bot' }, base: { ref: 'main' }, head: { sha: 'abcdef0123', ref: 'feat/x', repo: { full_name: 'o/r' } } })
 `
@@ -55,7 +55,7 @@ function apply(extra) {
   chmodSync(join(dir, 'gh'), 0o755)
   writeFileSync(join(dir, 'changes.json'), JSON.stringify([{ path: 'a.js', mode: '100644', content: Buffer.from('b').toString('base64') }]))
   writeFileSync(join(dir, 'log'), '')
-  const env = { ...process.env, PATH: `${dir}:${process.env.PATH}`, LOG: join(dir, 'log'), SLACK_WEBHOOK_URL: '', MODE: 'apply', REPO: 'o/r', PR: '1', SHA: 'abcdef0123', BOT_LOGIN: 'bot', REVIEWER_LOGIN: 'rv', OWNER_LOGIN: 'o', MAX_BLOCKED: '2', HEAD_AUTHOR: 'bot', CHANGES: join(dir, 'changes.json'), VERDICT: JSON.stringify({ findings: [{ tag: '필수', file: 'a.js', comment: 'c', basis: 'b' }] }), ...extra }
+  const env = { ...process.env, PATH: `${dir}:${process.env.PATH}`, LOG: join(dir, 'log'), SLACK_WEBHOOK_URL: '', MODE: 'apply', REPO: 'o/r', PR: '1', SHA: 'abcdef0123', BOT_LOGIN: 'bot', REVIEWER_LOGIN: 'rv', OWNER_LOGIN: 'o', MAX_BLOCKED: '2', HEAD_AUTHOR: 'bot', VERIFIED: 'true', CHANGES: join(dir, 'changes.json'), VERDICT: JSON.stringify({ findings: [{ tag: '필수', file: 'a.js', comment: 'c', basis: 'b' }] }), ...extra }
   execFileSync('node', [script('fix-apply/apply.mjs')], { env })
   return readFileSync(join(dir, 'log'), 'utf8')
 }
@@ -74,5 +74,5 @@ test('apply 는 고친 것을 올리고 줄 댓글에 답하며, 전부 반려�
 
 test('test 실패 알림은 App 이 만든 지금의 head 일 때만', () => {
   assert.match(apply({ MODE: 'test-failed' }), /add-reviewer/)
-  for (const extra of [{ HEAD_AUTHOR: 'someone' }, { SHA: 'old' }]) assert.doesNotMatch(apply({ MODE: 'test-failed', ...extra }), /add-reviewer|issues\/1\/comments/)
+  for (const extra of [{ HEAD_AUTHOR: 'someone' }, { VERIFIED: 'false' }, { SHA: 'old' }]) assert.doesNotMatch(apply({ MODE: 'test-failed', ...extra }), /add-reviewer|issues\/1\/comments/)
 })

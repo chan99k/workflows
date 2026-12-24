@@ -106,6 +106,7 @@ if (decision.ready && pr.draft) gh(['pr', 'ready', PR, '--repo', REPO])
 if (!decision.ready && !pr.draft) gh(['pr', 'ready', PR, '--undo', '--repo', REPO])
 
 // [필수]로 막혔고 중단이 아니면 구현 에이전트에게 넘긴다. 대상은 재정돈과 같다(사람이 본 적 없는 봇 PR). 커밋을 더할 뿐이라 겹침은 보지 않는다
+// 바깥 조건은 shouldFix 와 겹치지만, 해당 없을 때 커밋과 timeline 조회를 건너뛴다
 if (autofix && decision.result === 'blocked' && !decision.stop) {
   const target = { pr, repo: REPO, botLogin: BOT_LOGIN, sha: SHA, commits: prCommits(), timeline: ghList(`repos/${REPO}/issues/${PR}/timeline`) }
   if (shouldFix({ autofix, decision, maxBlocked: input.maxBlocked, ...target })) appendFileSync(GITHUB_OUTPUT, 'fix=true\n')
