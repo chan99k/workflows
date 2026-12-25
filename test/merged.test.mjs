@@ -18,7 +18,7 @@ test('마지막 판정의 [필수], [적극]만 읽는다', () => {
 
 test('답 없는 [적극]과, 고치거나 미루지 않은 [필수]가 남는다', () => {
   const f = (n, tag, file = 'a.mjs') => ({ id: `abcdef0-${n}`, tag, file })
-  const findings = [f(1, '적극'), f(2, '적극'), f(3, '필수'), f(4, '필수'), f(5, '적극'), f(6, '적극', 'changed.mjs'), f(7, '적극'), f(8, '필수'), f(9, '적극')]
+  const findings = [f(1, '적극'), f(2, '적극'), f(3, '필수'), f(4, '필수'), f(5, '적극'), f(6, '적극', 'changed.mjs'), f(7, '적극'), f(8, '필수'), f(9, '적극'), f(10, '필수', 'changed.mjs')]
   const threads = [
     thread('abcdef0-1'),
     thread('abcdef0-2', [by('agent', '반려합니다. x')]),
@@ -28,7 +28,7 @@ test('답 없는 [적극]과, 고치거나 미루지 않은 [필수]가 남는�
   ]
   const comments = [{ user: { login: 'agent[bot]' }, body: '<!-- agent-fix -->\n- `abcdef0-7` 반려합니다. x\n- `abcdef0-8` 반려합니다. x' }]
   // 9 는 줄 댓글도 답도 없는 지적
-  assert.deepEqual(ids(remaining({ findings, threads, comments, reviewers, ...who, unchanged: (file) => file !== 'changed.mjs' })), ['abcdef0-1', 'abcdef0-3', 'abcdef0-8', 'abcdef0-9'])
+  assert.deepEqual(ids(remaining({ findings, threads, comments, reviewers, ...who, unchanged: (file) => file !== 'changed.mjs' })), ['abcdef0-1', 'abcdef0-3', 'abcdef0-8', 'abcdef0-9', 'abcdef0-10'])
 })
 
 function fake({ fail = false, headBlob = 'same' } = {}) {
@@ -52,7 +52,7 @@ test('남은 지적은 이슈에 적고 스레드에 링크를 단다', () => {
   assert.match(f.writes[1].body.body, /^후속으로 미룹니다\..*ISSUE$/)
 })
 
-test('파일이 바뀌었으면 적지 않고, 이슈 기록이 실패하면 답글을 달지 않는다', () => {
+test('[적극]의 파일이 바뀌었으면 적지 않고, 이슈 기록이 실패하면 답글을 달지 않는다', () => {
   const changed = fake({ headBlob: 'other' })
   assert.deepEqual(changed.run(), { items: [] })
   assert.equal(changed.writes.length, 0)
