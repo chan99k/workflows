@@ -4,9 +4,10 @@ import { commitMessage, fixesLeft, parseReport, problem, pushFix, recordDeferred
 import { gh, ghList } from '../../lib/gh.mjs'
 import { notify, slackText } from '../../lib/notify.mjs'
 import { eligible, rewritableCommits, rewrite } from '../../lib/recompose.mjs'
+import { resolveThreads } from '../../lib/resolve.mjs'
 import { at, positiveInt, quiet } from '../../lib/review.mjs'
 
-const { MODE, REPO, PR, SHA, VERDICT, REPORT, CHANGES, BOT_LOGIN, REVIEWER_LOGIN, OWNER_LOGIN, MAX_BLOCKED, SLACK_WEBHOOK_URL, REBUTTAL, ANSWER_ALL, KIND, ROUND } = process.env
+const { MODE, REPO, PR, SHA, VERDICT, REPORT, CHANGES, BOT_LOGIN, REVIEWER_LOGIN, OWNER_LOGIN, MAX_BLOCKED, SLACK_WEBHOOK_URL, REBUTTAL, ANSWER_ALL, KIND, ROUND, AUTO_RESOLVE } = process.env
 const all = ANSWER_ALL === 'true'
 const rest = (path, body, method) => JSON.parse(body ? gh(['api', ...(method ? ['-X', method] : []), path, '--input', '-'], JSON.stringify(body)) : gh(['api', path]))
 const comment = (body) => rest(`repos/${REPO}/issues/${PR}/comments`, { body })
@@ -92,6 +93,7 @@ try {
 
 // 막히지 않은 리뷰에서 커밋 없이 끝났으면 여기서 ready 를 잇는다. 고친 커밋이 있으면 그 리뷰가 잇는다
 if (KIND !== 'pass' || made) process.exit(0)
+if (AUTO_RESOLVE === 'true') resolveThreads({ rest, repo: REPO, pr: PR, reviewers: [BOT_LOGIN, REVIEWER_LOGIN], botLogin: BOT_LOGIN, ownerLogin: OWNER_LOGIN })
 if (missing.length > 0) {
   await handOver(`답이 없는 지적이 있어 draft 로 둡니다: ${missing.map(at).join(', ')}. 넘기려면 Ready for review 를 누르세요.`)
   process.exit(0)

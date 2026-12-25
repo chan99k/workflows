@@ -2,11 +2,12 @@ import { appendFileSync } from 'node:fs'
 import { fixesLeft, shouldFix } from '../../lib/fix.mjs'
 import { gh, ghList } from '../../lib/gh.mjs'
 import { notify, slackText } from '../../lib/notify.mjs'
+import { resolveThreads } from '../../lib/resolve.mjs'
 import { rebuttalMarker } from '../../lib/replies.mjs'
 import { eligible, recomposedHead, rewritableCommits, rewrite } from '../../lib/recompose.mjs'
 import { countBlocked, decide, positiveInt, readiedBy, stopNotice } from '../../lib/review.mjs'
 
-const { MODE, REPO, PR, SHA, VERDICT, BOT_LOGIN, REVIEWER_LOGIN, REVIEW_TOKEN, OWNER_LOGIN, MAX_BLOCKED, STOP_FINDINGS, SLACK_WEBHOOK_URL, REVIEW_MINT_FAILED, GITHUB_OUTPUT, AUTOFIX, ANSWER_ALL } = process.env
+const { MODE, REPO, PR, SHA, VERDICT, BOT_LOGIN, REVIEWER_LOGIN, REVIEW_TOKEN, OWNER_LOGIN, MAX_BLOCKED, STOP_FINDINGS, SLACK_WEBHOOK_URL, REVIEW_MINT_FAILED, GITHUB_OUTPUT, AUTOFIX, ANSWER_ALL, AUTO_RESOLVE } = process.env
 const alert = (message) => notify(SLACK_WEBHOOK_URL, slackText({ repo: REPO, pr: PR, message }))
 // 리뷰 App 을 쓰기 전의 리뷰와 토큰이 없어 대신 게시한 리뷰도 회차에 센다
 const reviewers = [BOT_LOGIN, REVIEWER_LOGIN]
@@ -81,6 +82,9 @@ if (!(decision.result === 'error' && await alert(decision.note))) {
     post(decision.fallbackBody, [])
   }
 }
+
+// [필수]가 없다고 판정했으면 답으로 끝난 스레드를 닫는다
+if (AUTO_RESOLVE === 'true' && !['blocked', 'error'].includes(decision.result) && view().head.sha === reviewed) resolveThreads({ rest, repo: REPO, pr: PR, reviewers, botLogin: BOT_LOGIN, ownerLogin: OWNER_LOGIN })
 
 // ready 직전에 head 를 다시 확인한다. 그 뒤의 push 는 open-pr action 이 draft 로 되돌린다
 if (view().head.sha !== reviewed) process.exit(0)
