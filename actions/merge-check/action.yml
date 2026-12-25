@@ -1,0 +1,30 @@
+name: agent-review merge check
+description: 머지한 PR 에 남은 [필수], [적극] 을 후속 이슈에 적는다
+inputs:
+  app-id: { required: true }
+  private-key: { required: true }
+  slack-webhook-url: { required: false, default: '' }
+  pr: { required: true }
+  head: { required: true }
+  bot-login: { required: true }
+  reviewer-login: { required: true }
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        GH_APP_ID: ${{ inputs.app-id }}
+        GH_APP_PRIVATE_KEY: ${{ inputs.private-key }}
+        GH_APP_REPO: ${{ github.repository }}
+        SLACK_WEBHOOK_URL: ${{ inputs.slack-webhook-url }}
+        REPO: ${{ github.repository }}
+        PR: ${{ inputs.pr }}
+        HEAD: ${{ inputs.head }}
+        BOT_LOGIN: ${{ inputs.bot-login }}
+        REVIEWER_LOGIN: ${{ inputs.reviewer-login }}
+        OWNER_LOGIN: ${{ github.repository_owner }}
+      run: |
+        set -euo pipefail
+        TOKEN="$(node "$GITHUB_ACTION_PATH/../../lib/app-token.mjs")"
+        echo "::add-mask::$TOKEN"
+        GH_TOKEN="$TOKEN" node "$GITHUB_ACTION_PATH/check.mjs"
