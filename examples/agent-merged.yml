@@ -1,8 +1,7 @@
 # 등록 레포의 .github/workflows/agent-merged.yml. AGENT_MERGE_CHECK_ENABLED=true 일 때만 돈다
 name: agent-merged
 on:
-  pull_request_target:
-    types: [closed]
+  push:
 permissions:
   contents: read
 jobs:

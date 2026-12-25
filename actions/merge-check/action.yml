@@ -4,8 +4,7 @@ inputs:
   app-id: { required: true }
   private-key: { required: true }
   slack-webhook-url: { required: false, default: '' }
-  pr: { required: true }
-  head: { required: true }
+  sha: { required: true }
   bot-login: { required: true }
   reviewer-login: { required: true }
 runs:
@@ -18,8 +17,7 @@ runs:
         GH_APP_REPO: ${{ github.repository }}
         SLACK_WEBHOOK_URL: ${{ inputs.slack-webhook-url }}
         REPO: ${{ github.repository }}
-        PR: ${{ inputs.pr }}
-        HEAD: ${{ inputs.head }}
+        SHA: ${{ inputs.sha }}
         BOT_LOGIN: ${{ inputs.bot-login }}
         REVIEWER_LOGIN: ${{ inputs.reviewer-login }}
         OWNER_LOGIN: ${{ github.repository_owner }}
