@@ -1,4 +1,4 @@
-// 고친 파일을 검사해 올리고 지적에 답한다. 못 올리면 알리고 소유자에게 넘긴다. 어느 경우에도 ready 로 바꾸지 않는다
+// 고친 파일을 검사해 올리고 지적에 답한다. 못 올리면 알리고 소유자에게 넘긴다. 막히지 않은 리뷰(KIND=pass)에서 모두 답하고 올릴 커밋이 없을 때만 ready 를 잇는다
 import { existsSync, readFileSync } from 'node:fs'
 import { commitMessage, fixesLeft, parseReport, problem, pushFix, recordDeferred, targets } from '../../lib/fix.mjs'
 import { gh, ghList } from '../../lib/gh.mjs'
