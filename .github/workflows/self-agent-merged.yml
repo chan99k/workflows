@@ -1,8 +1,7 @@
 # 이 레포 자신의 호출 파일. 같은 폴더의 재사용 agent-merged.yml 과 이름이 겹쳐 self- 를 붙인다
 name: agent-merged
 on:
-  pull_request_target:
-    types: [closed]
+  push:
 permissions:
   contents: read
 jobs:

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { checkMerged, lastReview, remaining } from '../lib/merged.mjs'
+import { checkMerged, lastReview, mergedBy, remaining } from '../lib/merged.mjs'
 
 const reviewers = ['agent[bot]', 'review[bot]']
 const who = { botLogin: 'agent[bot]', ownerLogin: 'own' }
@@ -64,4 +64,10 @@ test('[적극]의 파일이 바뀌었으면 적지 않고, 이슈 기록이 실�
   const broken = fake({ fail: true })
   assert.throws(() => broken.run(), /410/)
   assert.equal(broken.writes.length, 0)
+})
+
+test('push 된 커밋으로 머지한 같은 레포의 PR 만 고른다', () => {
+  const pull = (number, over = {}) => ({ number, merged_at: 'x', merge_commit_sha: 's', head: { repo: { full_name: 'o/r' } }, ...over })
+  const pulls = [pull(1), pull(2, { merged_at: null }), pull(3, { merge_commit_sha: 'other' }), pull(4, { head: { repo: { full_name: 'fork/r' } } })]
+  assert.deepEqual(mergedBy(pulls, { repo: 'o/r', sha: 's' }).map((p) => p.number), [1])
 })
