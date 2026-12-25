@@ -10,6 +10,11 @@ const by = (name, body) => ({ body, author: name === 'own' ? { login: 'own', __t
 const thread = (id, replies = [], resolved = false) => ({ isResolved: resolved, comments: { nodes: [{ ...by('review', `**[x]** y\n<!-- ${id} -->`), databaseId: Number(id.split('-')[1]) }, ...replies] } })
 const ids = (items) => items.map((i) => i.id)
 
+test('범위 위치는 파일 이름과 끝 줄로 읽는다', () => {
+  const found = lastReview([review('r', [line('ccccccc-1', '적극', 'a.mjs:2-5')])], reviewers)
+  assert.deepEqual(found.findings, [{ id: 'ccccccc-1', tag: '적극', file: 'a.mjs', line: 5 }])
+})
+
 test('마지막 판정의 [필수], [적극]만 읽는다', () => {
   const found = lastReview([review('old', [line('aaaaaaa-1', '필수')]), review('new', [line('bbbbbbb-1', '적극'), line('bbbbbbb-2', '제안'), line('bbbbbbb-3', '필수', 'b.mjs')]), review('x', [], 'error'), { user: { login: 'own' }, body: '<!-- agent-review sha=z result=pass -->' }], reviewers)
   assert.equal(found.sha, 'new')
