@@ -14,6 +14,9 @@ inputs:
   reviewer-login: { required: true }
   max-blocked: { required: true }
   rebuttal: { required: false, default: '' }
+  answer-all: { required: false, default: '' }
+  kind: { required: false, default: '' }
+  round: { required: false, default: '' }
 runs:
   using: composite
   steps:
@@ -35,6 +38,9 @@ runs:
         OWNER_LOGIN: ${{ github.repository_owner }}
         MAX_BLOCKED: ${{ inputs.max-blocked }}
         REBUTTAL: ${{ inputs.rebuttal }}
+        ANSWER_ALL: ${{ inputs.answer-all }}
+        KIND: ${{ inputs.kind }}
+        ROUND: ${{ inputs.round }}
       run: |
         set -euo pipefail
         TOKEN="$(node "$GITHUB_ACTION_PATH/../../lib/app-token.mjs")"

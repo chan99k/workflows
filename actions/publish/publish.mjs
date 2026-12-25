@@ -1,12 +1,12 @@
 import { appendFileSync } from 'node:fs'
-import { shouldFix } from '../../lib/fix.mjs'
+import { fixesLeft, shouldFix } from '../../lib/fix.mjs'
 import { gh, ghList } from '../../lib/gh.mjs'
 import { notify, slackText } from '../../lib/notify.mjs'
 import { rebuttalMarker } from '../../lib/replies.mjs'
-import { coAuthors, commitBlock, commitList, eligible, entangled, marker, parsePlan, recompose, recomposedHead } from '../../lib/recompose.mjs'
+import { eligible, recomposedHead, rewritableCommits, rewrite } from '../../lib/recompose.mjs'
 import { countBlocked, decide, positiveInt, readiedBy, stopNotice } from '../../lib/review.mjs'
 
-const { MODE, REPO, PR, SHA, VERDICT, BOT_LOGIN, REVIEWER_LOGIN, REVIEW_TOKEN, OWNER_LOGIN, MAX_BLOCKED, STOP_FINDINGS, SLACK_WEBHOOK_URL, REVIEW_MINT_FAILED, GITHUB_OUTPUT, AUTOFIX } = process.env
+const { MODE, REPO, PR, SHA, VERDICT, BOT_LOGIN, REVIEWER_LOGIN, REVIEW_TOKEN, OWNER_LOGIN, MAX_BLOCKED, STOP_FINDINGS, SLACK_WEBHOOK_URL, REVIEW_MINT_FAILED, GITHUB_OUTPUT, AUTOFIX, ANSWER_ALL } = process.env
 const alert = (message) => notify(SLACK_WEBHOOK_URL, slackText({ repo: REPO, pr: PR, message }))
 // 리뷰 App 을 쓰기 전의 리뷰와 토큰이 없어 대신 게시한 리뷰도 회차에 센다
 const reviewers = [BOT_LOGIN, REVIEWER_LOGIN]
@@ -34,39 +34,21 @@ let reviewed = SHA
 
 // ready 가 되기 전에 커밋을 재정돈한다. 커밋이 하나면 정돈할 것이 없다
 const prCommits = () => ghList(`repos/${REPO}/pulls/${PR}/commits?per_page=100`)
-const rewritable = () => {
-  const commits = prCommits()
-  if (!eligible({ pr, repo: REPO, botLogin: BOT_LOGIN, sha: SHA, timeline: ghList(`repos/${REPO}/issues/${PR}/timeline`), commits })) return null
-  const stacked = ghList(`repos/${REPO}/pulls?state=open&base=${encodeURIComponent(pr.head.ref)}`)
-  const sharing = commits.flatMap((c) => ghList(`repos/${REPO}/commits/${c.sha}/pulls`))
-  const why = entangled({ number: pr.number, commits, stacked, sharing })
-  if (why) console.log(`::notice::커밋을 재정돈하지 않습니다: ${why}`)
-  return why ? null : commits
+function answerable() {
+  return eligible({ pr, repo: REPO, botLogin: BOT_LOGIN, sha: SHA, timeline: ghList(`repos/${REPO}/issues/${PR}/timeline`), commits: prCommits() })
 }
+const rewritable = () => rewritableCommits({ ghList, repo: REPO, botLogin: BOT_LOGIN, pr, sha: SHA })
 // 자동 수정과 재정돈은 레포 변수 AGENT_AUTOFIX_ENABLED=true 일 때만 한다. 리뷰와 ready 전환은 이 값과 무관하다
 const autofix = AUTOFIX === 'true'
 if (!autofix) console.log('::notice::자동 수정과 재정돈은 꺼져 있습니다(AGENT_AUTOFIX_ENABLED 가 true 가 아님)')
+// 모든 지적에 답이 달릴 때까지 ready 를 미룬다. 답할 구현 에이전트를 부를 수 있는 PR 만 미룬다
+const hold = autofix && ANSWER_ALL === 'true' && decision.ready && decision.findings > 0 && pr.draft && answerable()
+if (hold) decision = { ...decision, ready: false, requestOwner: false }
 const originals = autofix && decision.ready && pr.commits > 1 ? rewritable() : null
 if (originals) {
   try {
-    const plan = parsePlan(VERDICT, files)
-    if (plan.problem) throw new Error(plan.problem)
-    const made = recompose({ rest, repo: REPO, base: pr.base.ref, sha: SHA, files, commits: plan.commits, trailers: coAuthors(originals) })
-    // 표식을 먼저 남긴다. 브랜치를 옮긴 뒤 실패해도 다음 실행이 또 다시 쓰지 않는다
-    rest(`repos/${REPO}/issues/${PR}/comments`, { body: `${marker(made.head, SHA)}\n커밋을 ${made.commits.length}개로 재정돈합니다(파일 내용은 같습니다). 이전 head: ${SHA}\n\n${commitList(made.commits)}\n\ntest 가 통과하면 ready 로 바꿉니다.\n\n로컬 브랜치는 아래 명령으로 맞춥니다(push 하지 않은 커밋은 새 head 위로 옮겨집니다).\n\n\`\`\`\ngit fetch origin ${pr.head.ref} ${SHA} && git rebase --onto origin/${pr.head.ref} ${SHA}\n\`\`\`` })
-    // beforeOid 가 리뷰한 commit 일 때만 옮긴다. 그 사이 push 가 있었으면 실패한다
-    rest('graphql', {
-      query: 'mutation($input: UpdateRefsInput!) { updateRefs(input: $input) { clientMutationId } }',
-      variables: { input: { repositoryId: pr.head.repo.node_id, refUpdates: [{ name: `refs/heads/${pr.head.ref}`, beforeOid: SHA, afterOid: made.head, force: true }] } },
-    })
-    reviewed = made.head
+    reviewed = rewrite({ rest, repo: REPO, pr, sha: SHA, files, verdict: VERDICT, originals }).head
     decision = { ...decide({ ...input, reviewedSha: reviewed, headSha: reviewed }), ready: false, requestOwner: false }
-    // 본문의 커밋 목록은 덧붙이는 정보다. 실패해도 리뷰는 게시한다
-    try {
-      rest(`repos/${REPO}/pulls/${PR}`, { body: commitBlock(pr.body ?? '', made.commits) }, 'PATCH')
-    } catch (error) {
-      console.log(`::warning::PR 본문의 커밋 목록 갱신 실패: ${error.message}`)
-    }
   } catch (error) {
     if (reviewed !== SHA) throw error
     if (view().head.sha !== SHA) process.exit(0)
@@ -109,7 +91,10 @@ if (!decision.ready && !pr.draft && !readiedBy(ghList(`repos/${REPO}/issues/${PR
 
 // [필수]로 막혔고 중단이 아니면 구현 에이전트에게 넘긴다. 대상은 재정돈과 같다(사람이 본 적 없는 봇 PR). 커밋을 더할 뿐이라 겹침은 보지 않는다
 // 바깥 조건은 shouldFix 와 겹치지만, 해당 없을 때 커밋과 timeline 조회를 건너뛴다
-if (autofix && decision.result === 'blocked' && !decision.stop) {
+const handToAgent = (kind, edits) => appendFileSync(GITHUB_OUTPUT, `fix=true\nkind=${kind}\nedits=${edits}\nround=${MODE === 'rebuttal' ? 'r' : ''}\n`)
+if (hold) {
+  handToAgent('pass', fixesLeft(prCommits(), input.maxBlocked))
+} else if (autofix && decision.result === 'blocked' && !decision.stop) {
   const target = { pr, repo: REPO, botLogin: BOT_LOGIN, sha: SHA, commits: prCommits(), timeline: ghList(`repos/${REPO}/issues/${PR}/timeline`) }
-  if (shouldFix({ autofix, decision, maxBlocked: input.maxBlocked, ...target })) appendFileSync(GITHUB_OUTPUT, 'fix=true\n')
+  if (shouldFix({ autofix, decision, maxBlocked: input.maxBlocked, ...target })) handToAgent('blocked', true)
 }

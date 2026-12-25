@@ -3,6 +3,9 @@ description: 고칠 지적과 작업 폴더를 준비한다
 inputs:
   verdict: { required: true }
   sha: { required: true }
+  answer-all: { required: false, default: '' }
+  edits: { required: false, default: 'true' }
+  round: { required: false, default: '' }
 outputs:
   prompt: { value: '${{ steps.load.outputs.prompt }}' }
   schema: { value: '${{ steps.load.outputs.schema }}' }
@@ -14,6 +17,9 @@ runs:
       env:
         VERDICT: ${{ inputs.verdict }}
         SHA: ${{ inputs.sha }}
+        ANSWER_ALL: ${{ inputs.answer-all }}
+        EDITS: ${{ inputs.edits }}
+        ROUND: ${{ inputs.round }}
       run: |
         set -euo pipefail
         # .git 은 모델이 닿지 않는 곳에 두고, 지시 파일과 링크는 지운다. 지운 것은 올릴 때 빠진다(추가와 수정만 올린다)

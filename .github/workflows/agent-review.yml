@@ -128,6 +128,9 @@ jobs:
     environment: agent-pr
     outputs:
       fix: ${{ steps.publish.outputs.fix }}
+      kind: ${{ steps.publish.outputs.kind }}
+      edits: ${{ steps.publish.outputs.edits }}
+      round: ${{ steps.publish.outputs.round }}
     steps:
       - id: publish
         uses: $/actions/publish
@@ -145,6 +148,7 @@ jobs:
           reviewer-login: ${{ inputs.reviewer-login }}
           max-blocked: ${{ inputs.max-blocked }}
           autofix: ${{ vars.AGENT_AUTOFIX_ENABLED }}
+          answer-all: ${{ vars.AGENT_ANSWER_ALL_ENABLED }}
           stop-findings: ${{ inputs.stop-findings }}
 
   # 구현 에이전트. 리뷰와 마찬가지로 쓰기 토큰이 없고, pr-head 아래 파일만 고친다
@@ -172,6 +176,9 @@ jobs:
         with:
           verdict: ${{ needs.review.outputs.verdict }}
           sha: ${{ needs.context.outputs.sha }}
+          answer-all: ${{ vars.AGENT_ANSWER_ALL_ENABLED }}
+          edits: ${{ needs.publish.outputs.edits }}
+          round: ${{ needs.publish.outputs.round }}
       - id: model
         uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1
         with:
@@ -217,6 +224,9 @@ jobs:
           bot-login: ${{ inputs.bot-login }}
           reviewer-login: ${{ inputs.reviewer-login }}
           rebuttal: ${{ vars.AGENT_REBUTTAL_ENABLED }}
+          answer-all: ${{ vars.AGENT_ANSWER_ALL_ENABLED }}
+          kind: ${{ needs.publish.outputs.kind }}
+          round: ${{ needs.publish.outputs.round }}
           max-blocked: ${{ inputs.max-blocked }}
 
   # 자동 수정 커밋에서 test 가 실패하면 리뷰가 돌지 않아 조용히 멈춘다

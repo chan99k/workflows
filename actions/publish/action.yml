@@ -15,8 +15,12 @@ inputs:
   max-blocked: { required: true }
   stop-findings: { required: true }
   autofix: { required: false, default: '' }
+  answer-all: { required: false, default: '' }
 outputs:
   fix: { value: '${{ steps.publish.outputs.fix }}' }
+  kind: { value: '${{ steps.publish.outputs.kind }}' }
+  edits: { value: '${{ steps.publish.outputs.edits }}' }
+  round: { value: '${{ steps.publish.outputs.round }}' }
 runs:
   using: composite
   steps:
@@ -40,6 +44,7 @@ runs:
         MAX_BLOCKED: ${{ inputs.max-blocked }}
         STOP_FINDINGS: ${{ inputs.stop-findings }}
         AUTOFIX: ${{ inputs.autofix }}
+        ANSWER_ALL: ${{ inputs.answer-all }}
       run: |
         set -euo pipefail
         TOKEN="$(node "$GITHUB_ACTION_PATH/../../lib/app-token.mjs")"
