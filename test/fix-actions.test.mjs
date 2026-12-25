@@ -46,6 +46,8 @@ else if (/pulls\\/1\\/comments\\/5\\/replies/.test(line)) out({})
 else if (/pulls\\/1\\/comments/.test(line)) out([{ id: 5, user: { login: 'rv' }, body: 'x <!-- abcdef0-1 -->' }])
 else if (/git\\/commits\\/abcdef0123/.test(line)) out({ tree: { sha: 't' } })
 else if (/repos\\/o\\/r\\/commits\\//.test(line)) out({ author: { login: process.env.HEAD_AUTHOR }, commit: { verification: { verified: process.env.VERIFIED === 'true' } } })
+else if (/repos\\/o\\/r\\/issues\\?state=all/.test(line)) { if (process.env.ISSUE_FAIL) process.exit(1); out([]) }
+else if (/repos\\/o\\/r\\/issues --input/.test(line)) out({ html_url: 'https://x/issues/3' })
 else if (input) out({ sha: 'newsha1' })
 else out({ state: 'open', draft: true, commits: 1, user: { login: 'bot' }, base: { ref: 'main' }, head: { sha: 'abcdef0123', ref: 'feat/x', repo: { full_name: 'o/r' } } })
 `
@@ -159,4 +161,48 @@ else out({ state: 'open', draft: true, user: { login: 'bot' }, base: { ref: 'mai
   }
   assert.match(run(''), /run=true\nmode=rebuttal\npr=7\nsha=head/)
   assert.match(run('1'), /run=false/)
+})
+
+test('모든 지적에 답하기: 미룬 것은 이슈에 적고 ready, [필수] 미룸과 이슈 실패는 draft', () => {
+  const verdict = JSON.stringify({ findings: [{ tag: '적극', file: 'a.js', line: 3, comment: 'c', basis: 'b' }] })
+  const report = JSON.stringify({ results: [{ id: 'abcdef0-1', action: 'deferred', note: '범위 밖' }] })
+  const env = { ANSWER_ALL: 'true', KIND: 'pass', VERDICT: verdict, REPORT: report }
+  const done = apply(env)
+  assert.match(done, /issues --input[^\n]*agent-followups pr=1[^\n]*a\.js:3/)
+  assert.match(done, /comments\/5\/replies[^\n]*후속으로 미룹니다[^\n]*issues\/3/)
+  assert.match(done, /pr ready 1/)
+  assert.doesNotMatch(apply({ ...env, ISSUE_FAIL: '1' }), /pr ready 1|comments\/5\/replies/)
+  // [필수] 미룸은 버려져 답이 하나도 없는 실패가 된다
+  assert.throws(() => apply({ ...env, VERDICT: verdict.replace('적극', '필수') }))
+})
+
+test('모든 지적에 답하기: 수정 횟수를 다 써도 반려 답글만으로 ready, 커밋은 올리지 않는다', () => {
+  const verdict = JSON.stringify({ findings: [{ tag: '제안', file: 'a.js', comment: 'c', basis: 'b' }] })
+  const log = apply({ ANSWER_ALL: 'true', KIND: 'pass', MAX_BLOCKED: '1', VERDICT: verdict, REPORT: JSON.stringify({ results: [{ id: 'abcdef0-1', action: 'rejected', note: '이유' }] }) })
+  assert.doesNotMatch(log, /git\/blobs/)
+  assert.match(log, /pr ready 1/)
+})
+
+test('모든 지적에 답하기: publish 는 지적이 있으면 ready 를 미루고 구현 에이전트에게 넘긴다', () => {
+  const dir = temp()
+  writeFileSync(join(dir, 'gh'), PUBLISH_GH)
+  chmodSync(join(dir, 'gh'), 0o755)
+  writeFileSync(join(dir, 'log'), '')
+  writeFileSync(join(dir, 'out'), '')
+  const verdict = JSON.stringify({ summary: 's', findings: [{ tag: '제안', file: 'a.js', comment: 'c', basis: 'b' }], commits: [] })
+  execFileSync('node', [script('publish/publish.mjs')], { env: { ...process.env, PATH: `${dir}:${process.env.PATH}`, LOG: join(dir, 'log'), GITHUB_OUTPUT: join(dir, 'out'), SLACK_WEBHOOK_URL: '', MODE: 'rebuttal', AUTOFIX: 'true', ANSWER_ALL: 'true', REPO: 'o/r', PR: '1', SHA: 'a'.repeat(40), VERDICT: verdict, BOT_LOGIN: 'bot', REVIEWER_LOGIN: 'rv', OWNER_LOGIN: 'o', MAX_BLOCKED: '2', STOP_FINDINGS: '1' } })
+  assert.doesNotMatch(readFileSync(join(dir, 'log'), 'utf8'), /pr ready|updateRefs/)
+  assert.match(readFileSync(join(dir, 'out'), 'utf8'), /fix=true\nkind=pass\nedits=(true|false)\nround=r/)
+})
+
+test('후속 이슈는 PR 마다 하나이고 다시 돌려도 같은 지적을 두 번 적지 않는다', async () => {
+  const { recordDeferred } = await import('../lib/fix.mjs')
+  const calls = []
+  const found = { number: 3, html_url: 'u', body: '<!-- agent-followups pr=1 -->\n- [ ] `a-1` x' }
+  const run = (items) => recordDeferred({ rest: (...args) => (calls.push(args), { html_url: 'u' }), ghList: () => [found], repo: 'o/r', pr: '1', botLogin: 'bot', items })
+  assert.equal(run([{ id: 'a-1', tag: '제안', file: 'a', line: 1 }]), 'u')
+  assert.equal(calls.length, 0)
+  run([{ id: 'a-2', tag: '적극', file: 'b', line: 2, url: 'c' }])
+  assert.equal(calls[0][2], 'PATCH')
+  assert.match(calls[0][1].body, /a-1[\s\S]*a-2/)
 })

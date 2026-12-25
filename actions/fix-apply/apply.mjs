@@ -1,12 +1,13 @@
-// 고친 파일을 검사해 올리고 지적에 답한다. 못 올리면 알리고 소유자에게 넘긴다. 어느 경우에도 ready 로 바꾸지 않는다
+// 고친 파일을 검사해 올리고 지적에 답한다. 못 올리면 알리고 소유자에게 넘긴다. 막히지 않은 리뷰(KIND=pass)에서 모두 답하고 올릴 커밋이 없을 때만 ready 를 잇는다
 import { existsSync, readFileSync } from 'node:fs'
-import { commitMessage, fixesLeft, parseReport, problem, pushFix, targets } from '../../lib/fix.mjs'
+import { commitMessage, fixesLeft, parseReport, problem, pushFix, recordDeferred, targets } from '../../lib/fix.mjs'
 import { gh, ghList } from '../../lib/gh.mjs'
 import { notify, slackText } from '../../lib/notify.mjs'
-import { eligible } from '../../lib/recompose.mjs'
-import { positiveInt } from '../../lib/review.mjs'
+import { eligible, rewritableCommits, rewrite } from '../../lib/recompose.mjs'
+import { at, positiveInt, quiet } from '../../lib/review.mjs'
 
-const { MODE, REPO, PR, SHA, VERDICT, REPORT, CHANGES, BOT_LOGIN, REVIEWER_LOGIN, OWNER_LOGIN, MAX_BLOCKED, SLACK_WEBHOOK_URL, REBUTTAL } = process.env
+const { MODE, REPO, PR, SHA, VERDICT, REPORT, CHANGES, BOT_LOGIN, REVIEWER_LOGIN, OWNER_LOGIN, MAX_BLOCKED, SLACK_WEBHOOK_URL, REBUTTAL, ANSWER_ALL, KIND, ROUND } = process.env
+const all = ANSWER_ALL === 'true'
 const rest = (path, body, method) => JSON.parse(body ? gh(['api', ...(method ? ['-X', method] : []), path, '--input', '-'], JSON.stringify(body)) : gh(['api', path]))
 const comment = (body) => rest(`repos/${REPO}/issues/${PR}/comments`, { body })
 
@@ -33,35 +34,79 @@ const pr = rest(`repos/${REPO}/pulls/${PR}`)
 if (pr.state !== 'open' || pr.head.sha !== SHA) process.exit(0)
 const commits = ghList(`repos/${REPO}/pulls/${PR}/commits?per_page=100`)
 // 수정하는 동안 사람이 ready 로 바꿨으면 손대지 않는다
-if (!eligible({ pr, repo: REPO, botLogin: BOT_LOGIN, sha: SHA, timeline: ghList(`repos/${REPO}/issues/${PR}/timeline`), commits }) || !fixesLeft(commits, positiveInt(MAX_BLOCKED, 'max-blocked'))) process.exit(0)
+if (!eligible({ pr, repo: REPO, botLogin: BOT_LOGIN, sha: SHA, timeline: ghList(`repos/${REPO}/issues/${PR}/timeline`), commits })) process.exit(0)
+const edits = fixesLeft(commits, positiveInt(MAX_BLOCKED, 'max-blocked'))
+if (!edits && !all) process.exit(0)
 
+// 답이 없는 지적. 남으면 ready 로 바꾸지 않는다
+let missing = []
+let made = null
 try {
-  const found = targets(VERDICT, SHA)
-  const results = parseReport(REPORT, found.map((f) => f.id))
-  if (results.length === 0 || !CHANGES || !existsSync(CHANGES)) throw new Error('수정 모델이 결과를 내지 못했습니다')
-  const changes = JSON.parse(readFileSync(CHANGES, 'utf8'))
+  const found = targets(VERDICT, SHA, { all, round: ROUND })
+  // [필수]는 미룰 수 없다. 넘기는 것은 소유자가 Ready 버튼으로만 정한다
+  const results = parseReport(REPORT, found.map((f) => f.id), all ? found.filter((f) => f.tag !== '필수').map((f) => f.id) : [])
+  if (results.length === 0) throw new Error('수정 모델이 결과를 내지 못했습니다')
+  const changes = edits && CHANGES && existsSync(CHANGES) ? JSON.parse(readFileSync(CHANGES, 'utf8')) : null
   const fixed = results.filter((r) => r.action === 'fixed')
+  if (fixed.length > 0 && edits && !changes) throw new Error('수정 모델이 결과를 내지 못했습니다')
   // 위에 쌓인 PR 이 있으면 아래 브랜치에 커밋을 더할 때 충돌할 수 있어 올리지 않는다. 반려 답글은 그대로 단다
   const stacked = fixed.length > 0 && ghList(`repos/${REPO}/pulls?state=open&base=${encodeURIComponent(pr.head.ref)}`).length > 0
-  const why = fixed.length === 0 ? '모든 지적을 반려했습니다' : stacked ? '이 브랜치 위에 쌓인 PR 이 있습니다' : problem(changes)
-  const made = why ? null : pushFix({ rest, repo: REPO, branch: pr.head.ref, sha: SHA, changes, message: commitMessage(results) })
+  const why = fixed.length === 0 ? (KIND === 'pass' ? null : '모든 지적을 반려했습니다') : !edits ? '자동 수정 횟수를 다 썼습니다' : stacked ? '이 브랜치 위에 쌓인 PR 이 있습니다' : problem(changes)
+  made = why || fixed.length === 0 ? null : pushFix({ rest, repo: REPO, branch: pr.head.ref, sha: SHA, changes, message: commitMessage(results) })
 
   // 줄 댓글이 있으면 그 댓글에, 없으면 PR 댓글 하나에 모아 답한다
   const inline = ghList(`repos/${REPO}/pulls/${PR}/comments?per_page=100`).filter((c) => [BOT_LOGIN, REVIEWER_LOGIN].includes(c.user?.login))
+  const parentOf = (id) => inline.find((c) => c.body?.includes(`<!-- ${id} -->`))
+  // 이슈 기록이 안 되면(권한, 이슈 꺼짐) 그 지적은 답 없음으로 남긴다
+  let issue = ''
+  const deferred = results.filter((r) => r.action === 'deferred')
+  if (deferred.length > 0) {
+    try {
+      const items = deferred.map((r) => ({ ...found.find((f) => f.id === r.id), url: parentOf(r.id)?.html_url }))
+      issue = recordDeferred({ rest, ghList, repo: REPO, pr: PR, botLogin: BOT_LOGIN, items })
+    } catch (error) {
+      console.log(`::warning::후속 이슈 기록 실패: ${error.message.split('\n')[0]}`)
+    }
+  }
+  const answeredIds = []
   const rest_ = []
   for (const r of results) {
     if (r.action === 'fixed' && !made) continue
-    const text = r.action === 'fixed' ? `${made.slice(0, 7)} 에서 고쳤습니다. ${r.note}` : `반려합니다. ${r.note}`
-    const parent = inline.find((c) => c.body?.includes(`<!-- ${r.id} -->`))
+    if (r.action === 'deferred' && !issue) continue
+    const text = r.action === 'fixed' ? `${made.slice(0, 7)} 에서 고쳤습니다. ${r.note}` : r.action === 'deferred' ? `후속으로 미룹니다. ${r.note} ${issue}` : `반려합니다. ${r.note}`
+    const parent = parentOf(r.id)
     if (parent) rest(`repos/${REPO}/pulls/${PR}/comments/${parent.id}/replies`, { body: text })
     else rest_.push(`- \`${r.id}\` ${text}`)
+    answeredIds.push(r.id)
   }
   if (rest_.length > 0) comment(`<!-- agent-fix -->\n${rest_.join('\n')}`)
+  missing = found.filter((f) => !answeredIds.includes(f.id))
   // 모두 반려했고 답글이 모두 줄 댓글에 달렸으면, 답글 재리뷰가 판단하므로 아직 부르지 않는다
   const answered = REBUTTAL === 'true' && fixed.length === 0 && results.length === found.length && rest_.length === 0
-  if (why && !answered) await handOver(`자동 수정을 올리지 않았습니다: ${why}.`)
+  if (why && !answered && KIND !== 'pass') await handOver(`자동 수정을 올리지 않았습니다: ${why}.`)
 } catch (error) {
   console.log(`::error::자동 수정 실패: ${error.message.split('\n')[0]}`)
-  await handOver('자동 수정에 실패했습니다. 실행 log 를 확인해 주세요.')
+  await handOver(KIND === 'pass' ? '지적에 답하지 못해 draft 로 둡니다. 넘기려면 Ready for review 를 누르세요.' : '자동 수정에 실패했습니다. 실행 log 를 확인해 주세요.')
   process.exit(1)
 }
+
+// 막히지 않은 리뷰에서 커밋 없이 끝났으면 여기서 ready 를 잇는다. 고친 커밋이 있으면 그 리뷰가 잇는다
+if (KIND !== 'pass' || made) process.exit(0)
+if (missing.length > 0) {
+  await handOver(`답이 없는 지적이 있어 draft 로 둡니다: ${missing.map(at).join(', ')}. 넘기려면 Ready for review 를 누르세요.`)
+  process.exit(0)
+}
+const now = rest(`repos/${REPO}/pulls/${PR}`)
+if (now.state !== 'open' || now.head.sha !== SHA || !now.draft) process.exit(0)
+const originals = now.commits > 1 ? rewritableCommits({ ghList, repo: REPO, botLogin: BOT_LOGIN, pr: now, sha: SHA }) : null
+if (originals) {
+  try {
+    rewrite({ rest, repo: REPO, pr: now, sha: SHA, files: ghList(`repos/${REPO}/pulls/${PR}/files?per_page=100`), verdict: VERDICT, originals })
+    process.exit(0)
+  } catch (error) {
+    await handOver(`커밋을 재정돈하지 못해 draft 로 둡니다: ${quiet(error.message.split('\n')[0])}`)
+    process.exit(0)
+  }
+}
+gh(['pr', 'edit', PR, '--repo', REPO, '--add-reviewer', OWNER_LOGIN])
+gh(['pr', 'ready', PR, '--repo', REPO])

@@ -2,7 +2,11 @@
 import { appendFileSync, readFileSync } from 'node:fs'
 import { targets } from '../../lib/fix.mjs'
 
-const { VERDICT, SHA, GITHUB_OUTPUT, GITHUB_ACTION_PATH } = process.env
-const prompt = `${readFileSync(`${GITHUB_ACTION_PATH}/prompt.md`, 'utf8')}\n\`\`\`json\n${JSON.stringify(targets(VERDICT, SHA), null, 2)}\n\`\`\``
-const schema = JSON.stringify(JSON.parse(readFileSync(`${GITHUB_ACTION_PATH}/schema.json`, 'utf8')))
+const { VERDICT, SHA, GITHUB_OUTPUT, GITHUB_ACTION_PATH, ANSWER_ALL, EDITS, ROUND } = process.env
+const all = ANSWER_ALL === 'true'
+const extra = !all ? '' : ['', '모든 등급의 지적에 빠짐없이 답한다.', '- 지적은 맞지만 이 PR 범위 밖이면 `deferred` 로 두고 이유를 적는다. 후속 이슈에 기록된다. `[필수]` 는 `deferred` 로 둘 수 없다', EDITS === 'false' ? '- 이번에는 코드를 고치지 않는다. `rejected` 나 `deferred` 로만 답한다' : ''].join('\n')
+const prompt = `${readFileSync(`${GITHUB_ACTION_PATH}/prompt.md`, 'utf8')}${extra}\n\`\`\`json\n${JSON.stringify(targets(VERDICT, SHA, { all, round: ROUND }), null, 2)}\n\`\`\``
+const shape = JSON.parse(readFileSync(`${GITHUB_ACTION_PATH}/schema.json`, 'utf8'))
+if (all) shape.properties.results.items.properties.action.enum.push('deferred')
+const schema = JSON.stringify(shape)
 appendFileSync(GITHUB_OUTPUT, `prompt<<AGENT_PROMPT_END\n${prompt}\nAGENT_PROMPT_END\nschema=${schema}\n`)
