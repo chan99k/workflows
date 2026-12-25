@@ -1,6 +1,7 @@
 name: agent-fix apply
 description: 자동 수정 결과를 올리고 지적에 답한다
 inputs:
+  auto-resolve: { required: false, default: '' }
   app-id: { required: true }
   private-key: { required: true }
   slack-webhook-url: { required: false, default: '' }
@@ -28,6 +29,7 @@ runs:
         SLACK_WEBHOOK_URL: ${{ inputs.slack-webhook-url }}
         MODE: ${{ inputs.mode }}
         REPO: ${{ github.repository }}
+        AUTO_RESOLVE: ${{ inputs.auto-resolve }}
         PR: ${{ inputs.pr }}
         SHA: ${{ inputs.sha }}
         VERDICT: ${{ inputs.verdict }}
