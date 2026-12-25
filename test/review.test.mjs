@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { bodyProblems, countBlocked, decide, parseVerdict, positiveInt, protectedPaths, selectPr, stopNotice } from '../lib/review.mjs'
+import { bodyProblems, countBlocked, decide, parseVerdict, positiveInt, protectedPaths, readiedBy, selectPr, stopNotice } from '../lib/review.mjs'
 
 const finding = (tag) => ({ tag, file: 'a.py', line: 3, comment: '지적', basis: '근거' })
 const verdict = (...tags) => JSON.stringify({ findings: tags.map(finding) })
@@ -194,4 +194,22 @@ test('판정 실패는 알림에 쓸 문구를 함께 돌려주고 모델이 쓴
   const d = decide({ ...base, verdict: 'sk-ant-zzz' })
   assert.equal(d.result, 'error')
   assert.ok(d.note.length > 0 && !d.note.includes('sk-ant-'))
+})
+
+test('소유자가 ready 로 바꾼 PR 만 되돌리지 않는다', () => {
+  const ev = (event, login) => ({ event, actor: { login } })
+  assert.equal(readiedBy([ev('ready_for_review', 'own')], 'own'), true)
+  assert.equal(readiedBy([ev('ready_for_review', 'bot')], 'own'), false)
+  assert.equal(readiedBy([ev('ready_for_review', 'own'), ev('convert_to_draft', 'bot')], 'own'), false)
+  assert.equal(readiedBy([], 'own'), false)
+})
+
+test('답글 재리뷰 중단 알림은 남은 [필수] 를 한 줄로 보이고 Ready 버튼을 안내한다', () => {
+  assert.match(stopNotice({ owner: 'o', rounds: 1, stopFindings: 1, rebuttal: true, remaining: ['`a.mjs:2`'] }), /남은 \[필수\]: `a\.mjs:2`\. 넘기려면 Ready for review/)
+})
+
+test('막힌 판정은 남은 [필수] 의 위치를 모두 돌려준다', () => {
+  const finding = (tag, file, line) => ({ tag, file, line, comment: 'c', basis: 'b', options: [] })
+  const verdict = JSON.stringify({ summary: 's', findings: [finding('필수', 'a.mjs', 2), finding('적극', 'b.mjs', 3), finding('필수', 'c.mjs', 4)], commits: [] })
+  assert.deepEqual(decide({ verdict, reviewedSha: 'x', headSha: 'x', files: [], priorBlocked: 0, rebuttal: true }).remaining, ['`a.mjs:2`', '`c.mjs:4`'])
 })
