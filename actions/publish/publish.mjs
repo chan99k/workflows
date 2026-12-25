@@ -84,7 +84,7 @@ if (!(decision.result === 'error' && await alert(decision.note))) {
 }
 
 // [필수]가 없다고 판정했으면 답으로 끝난 스레드를 닫는다
-if (AUTO_RESOLVE === 'true' && !['blocked', 'error'].includes(decision.result) && view().head.sha === reviewed) resolveThreads({ rest, repo: REPO, pr: PR, reviewers, botLogin: BOT_LOGIN, ownerLogin: OWNER_LOGIN })
+if (AUTO_RESOLVE === 'true' && !['blocked', 'error'].includes(decision.result) && view().head.sha === reviewed) resolveThreads({ rest, repo: REPO, pr: PR, reviewers, botLogin: BOT_LOGIN, ownerLogin: OWNER_LOGIN, rebuttal: MODE === 'rebuttal' })
 
 // ready 직전에 head 를 다시 확인한다. 그 뒤의 push 는 open-pr action 이 draft 로 되돌린다
 if (view().head.sha !== reviewed) process.exit(0)

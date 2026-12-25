@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { resolvable, resolveThreads } from '../lib/resolve.mjs'
+import { deferredReply, fixedReply, rejectedReply, resolvable, resolveThreads } from '../lib/resolve.mjs'
 
 const who = { reviewers: ['bot[bot]', 'rv[bot]'], botLogin: 'bot[bot]', ownerLogin: 'own' }
 const by = (login, body) => ({ author: { login, __typename: login === 'own' || login === 'guest' ? 'User' : 'Bot' }, body })
@@ -16,9 +16,12 @@ test('고침과 미룸은 닫고, 반려한 [적극]과 답 없는 지적은 열
     thread('silent', finding('제안')),
     thread('owner-asks', finding('제안'), by('bot', '반려합니다. x'), by('own', '왜요?')),
     thread('required-owner', finding('필수'), by('own', '틀렸습니다')),
+    thread('required-fixed', finding('필수'), by('bot', 'abcdef0 에서 고쳤습니다. x')),
     thread('required-silent', finding('필수')),
   ]
-  assert.deepEqual(resolvable(threads, who), ['fixed', 'deferred', 'rejected', 'required-owner'])
+  assert.deepEqual(resolvable(threads, who), ['fixed', 'deferred', 'rejected', 'required-fixed'])
+  // 답글을 읽은 재리뷰가 통과했을 때만 답글만 있는 [필수]를 닫는다
+  assert.deepEqual(resolvable(threads, { ...who, rebuttal: true }), ['fixed', 'deferred', 'rejected', 'required-owner', 'required-fixed'])
 })
 
 test('사람이 연 댓글, 이름만 같은 사용자, 모르는 사람의 답은 닫지 않는다', () => {
@@ -33,4 +36,9 @@ test('사람이 연 댓글, 이름만 같은 사용자, 모르는 사람의 답�
 
 test('닫기에 실패해도 던지지 않는다', () => {
   assert.doesNotThrow(() => resolveThreads({ rest: () => { throw new Error('403') }, repo: 'o/r', pr: '1', ...who }))
+})
+
+test('답글 문구는 적는 쪽과 읽는 쪽이 같은 정의를 사용한다', () => {
+  const threads = [fixedReply('abcdef0123', 'x'), deferredReply('x', 'u'), rejectedReply('x')].map((body, i) => thread(String(i), finding('제안'), by('bot', body)))
+  assert.deepEqual(resolvable(threads, who), ['0', '1', '2'])
 })

@@ -4,7 +4,7 @@ import { commitMessage, fixesLeft, parseReport, problem, pushFix, recordDeferred
 import { gh, ghList } from '../../lib/gh.mjs'
 import { notify, slackText } from '../../lib/notify.mjs'
 import { eligible, rewritableCommits, rewrite } from '../../lib/recompose.mjs'
-import { resolveThreads } from '../../lib/resolve.mjs'
+import { deferredReply, fixedReply, rejectedReply, resolveThreads } from '../../lib/resolve.mjs'
 import { at, positiveInt, quiet } from '../../lib/review.mjs'
 
 const { MODE, REPO, PR, SHA, VERDICT, REPORT, CHANGES, BOT_LOGIN, REVIEWER_LOGIN, OWNER_LOGIN, MAX_BLOCKED, SLACK_WEBHOOK_URL, REBUTTAL, ANSWER_ALL, KIND, ROUND, AUTO_RESOLVE } = process.env
@@ -74,7 +74,7 @@ try {
   for (const r of results) {
     if (r.action === 'fixed' && !made) continue
     if (r.action === 'deferred' && !issue) continue
-    const text = r.action === 'fixed' ? `${made.slice(0, 7)} 에서 고쳤습니다. ${r.note}` : r.action === 'deferred' ? `후속으로 미룹니다. ${r.note} ${issue}` : `반려합니다. ${r.note}`
+    const text = r.action === 'fixed' ? fixedReply(made, r.note) : r.action === 'deferred' ? deferredReply(r.note, issue) : rejectedReply(r.note)
     const parent = parentOf(r.id)
     if (parent) rest(`repos/${REPO}/pulls/${PR}/comments/${parent.id}/replies`, { body: text })
     else rest_.push(`- \`${r.id}\` ${text}`)
@@ -93,13 +93,15 @@ try {
 
 // 막히지 않은 리뷰에서 커밋 없이 끝났으면 여기서 ready 를 잇는다. 고친 커밋이 있으면 그 리뷰가 잇는다
 if (KIND !== 'pass' || made) process.exit(0)
+// 그 사이 새 push 가 있으면 스레드를 닫지 않는다
+const now = rest(`repos/${REPO}/pulls/${PR}`)
+if (now.state !== 'open' || now.head.sha !== SHA) process.exit(0)
 if (AUTO_RESOLVE === 'true') resolveThreads({ rest, repo: REPO, pr: PR, reviewers: [BOT_LOGIN, REVIEWER_LOGIN], botLogin: BOT_LOGIN, ownerLogin: OWNER_LOGIN })
 if (missing.length > 0) {
   await handOver(`답이 없는 지적이 있어 draft 로 둡니다: ${missing.map(at).join(', ')}. 넘기려면 Ready for review 를 누르세요.`)
   process.exit(0)
 }
-const now = rest(`repos/${REPO}/pulls/${PR}`)
-if (now.state !== 'open' || now.head.sha !== SHA || !now.draft) process.exit(0)
+if (!now.draft) process.exit(0)
 const originals = now.commits > 1 ? rewritableCommits({ ghList, repo: REPO, botLogin: BOT_LOGIN, pr: now, sha: SHA }) : null
 if (originals) {
   try {
