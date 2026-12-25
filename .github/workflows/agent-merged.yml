@@ -1,0 +1,41 @@
+name: agent-merged (reusable)
+
+# 호출: pull_request_target 의 closed. examples/agent-merged.yml
+# base 브랜치의 파일로 돌고 PR 의 코드는 checkout 하지 않는다
+on:
+  workflow_call:
+    inputs:
+      bot-login:
+        type: string
+        default: chan99k-agent[bot]
+      reviewer-login:
+        type: string
+        default: chan99k-review-agent[bot]
+    secrets:
+      GH_APP_PRIVATE_KEY:
+        required: false
+      SLACK_WEBHOOK_URL:
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    if: >-
+      vars.AGENT_MERGE_CHECK_ENABLED == 'true' &&
+      github.event.pull_request.merged == true &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: agent-pr
+    steps:
+      - uses: $/actions/merge-check
+        with:
+          app-id: ${{ vars.GH_APP_ID }}
+          private-key: ${{ secrets.GH_APP_PRIVATE_KEY }}
+          slack-webhook-url: ${{ secrets.SLACK_WEBHOOK_URL }}
+          pr: ${{ github.event.pull_request.number }}
+          head: ${{ github.event.pull_request.head.sha }}
+          bot-login: ${{ inputs.bot-login }}
+          reviewer-login: ${{ inputs.reviewer-login }}

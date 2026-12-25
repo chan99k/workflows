@@ -1,0 +1,13 @@
+# 이 레포 자신의 호출 파일. 같은 폴더의 재사용 agent-merged.yml 과 이름이 겹쳐 self- 를 붙인다
+name: agent-merged
+on:
+  pull_request_target:
+    types: [closed]
+permissions:
+  contents: read
+jobs:
+  call:
+    uses: chan99k/workflows/.github/workflows/agent-merged.yml@main
+    secrets:
+      GH_APP_PRIVATE_KEY: ${{ secrets.GH_APP_PRIVATE_KEY }}
+      SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}

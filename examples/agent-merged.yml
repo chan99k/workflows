@@ -1,0 +1,13 @@
+# 등록 레포의 .github/workflows/agent-merged.yml. AGENT_MERGE_CHECK_ENABLED=true 일 때만 돈다
+name: agent-merged
+on:
+  pull_request_target:
+    types: [closed]
+permissions:
+  contents: read
+jobs:
+  call:
+    uses: chan99k/workflows/.github/workflows/agent-merged.yml@main
+    secrets:
+      GH_APP_PRIVATE_KEY: ${{ secrets.GH_APP_PRIVATE_KEY }}
+      SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
