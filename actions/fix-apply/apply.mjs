@@ -4,7 +4,7 @@ import { commitMessage, fixesLeft, parseReport, problem, pushFix, recordDeferred
 import { gh, ghList } from '../../lib/gh.mjs'
 import { notify, slackText } from '../../lib/notify.mjs'
 import { eligible, rewritableCommits, rewrite } from '../../lib/recompose.mjs'
-import { positiveInt, quiet } from '../../lib/review.mjs'
+import { at, positiveInt, quiet } from '../../lib/review.mjs'
 
 const { MODE, REPO, PR, SHA, VERDICT, REPORT, CHANGES, BOT_LOGIN, REVIEWER_LOGIN, OWNER_LOGIN, MAX_BLOCKED, SLACK_WEBHOOK_URL, REBUTTAL, ANSWER_ALL, KIND, ROUND } = process.env
 const all = ANSWER_ALL === 'true'
@@ -93,7 +93,7 @@ try {
 // 막히지 않은 리뷰에서 커밋 없이 끝났으면 여기서 ready 를 잇는다. 고친 커밋이 있으면 그 리뷰가 잇는다
 if (KIND !== 'pass' || made) process.exit(0)
 if (missing.length > 0) {
-  await handOver(`답이 없는 지적이 있어 draft 로 둡니다: ${missing.map((f) => `${quiet(f.file)}:${f.line}`).join(', ')}. 넘기려면 Ready for review 를 누르세요.`)
+  await handOver(`답이 없는 지적이 있어 draft 로 둡니다: ${missing.map(at).join(', ')}. 넘기려면 Ready for review 를 누르세요.`)
   process.exit(0)
 }
 const now = rest(`repos/${REPO}/pulls/${PR}`)
