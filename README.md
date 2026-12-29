@@ -15,7 +15,8 @@ test 성공      -> agent-review: context -> review(모델, 읽기 전용) -> pu
 | [필수] 0개 | 리뷰 게시, ready, 소유자에게 리뷰 요청 |
 | [필수] 있음 | 리뷰 게시, draft 유지 |
 | 중단 조건 도달 | 소유자에게 리뷰 요청과 멘션 댓글, 이후 그 PR 은 리뷰하지 않음 |
-| `.github`, `.claude`, `CLAUDE.md`, `.mcp.json` 변경 | draft 유지, 소유자에게 요청 |
+| `.github`, `.mcp.json` 변경 | draft 유지, 소유자에게 요청 |
+| `CLAUDE.md`, `.claude` 변경 | 다른 파일과 같이 [필수] 수로 판정. 자동 수정은 이 파일을 고치지 않음 |
 | 판정 없음, 형식 오류, 비밀값 모양 | draft 유지, 소유자에게 요청 |
 
 PR 본문에 `## Summary`, mermaid 다이어그램, `## Verification`(또는 `## Testing`) 중 하나라도 없으면 통과여도 ready 로 바꾸지 않고 회차로 세지 않는다. 본문을 고친 뒤 publish job 을 다시 실행한다.
