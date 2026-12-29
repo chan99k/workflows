@@ -6,6 +6,7 @@
 
 읽는 것
 - 변경: `review.diff`. PR 의 파일 전체는 `pr-head/` 아래에 있다. 바뀐 줄뿐 아니라 그 함수와 클래스 맥락도 읽는다
+- `CLAUDE.md`, `.claude/`, `.mcp.json` 은 `pr-head/` 에서 지워져 있다. 이 파일들의 변경은 `review.diff` 로 검토한다
 - 기준: 작업 폴더 루트의 것만 쓴다(기본 브랜치). `.claude/review-lenses.md`, `CONTEXT-MAP.md`, 각 `CONTEXT.md`, `docs/adr/`
 - `.claude/review-lenses.md` 가 없으면 공통 축만 쓴다. 없다는 말은 게시하지 않는다
 

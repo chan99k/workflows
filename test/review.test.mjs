@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { bodyProblems, countBlocked, decide, parseVerdict, positiveInt, protectedPaths, readiedBy, selectPr, stopNotice } from '../lib/review.mjs'
+import { bodyProblems, countBlocked, decide, gatedPaths, parseVerdict, positiveInt, protectedPaths, readiedBy, selectPr, stopNotice } from '../lib/review.mjs'
 
 const finding = (tag) => ({ tag, file: 'a.py', line: 3, comment: '지적', basis: '근거' })
 const verdict = (...tags) => JSON.stringify({ findings: tags.map(finding) })
@@ -37,7 +37,20 @@ test('보호 경로 변경은 통과여도 draft, 사람에게 요청', () => {
   const d = decide({ ...base, files: [{ filename: 'x.yml', previous_filename: '.github/workflows/test.yml' }] })
   assert.deepEqual([d.result, d.ready, d.requestOwner], ['manual', false, true])
   const names = ['.claude/a.md', 'api/CLAUDE.md', '.mcp.json', 'docs/github.md']
-  assert.deepEqual(protectedPaths(names.map((filename) => ({ filename }))), names.slice(0, 3))
+  const files = names.map((filename) => ({ filename }))
+  assert.deepEqual(protectedPaths(files), names.slice(0, 3))
+  assert.deepEqual(gatedPaths(files), ['.mcp.json'])
+  assert.equal(decide({ ...base, files: [{ filename: 'api/.mcp.json' }] }).result, 'manual')
+})
+
+test('에이전트 지시 파일만 바뀌면 [필수] 0개일 때 ready', () => {
+  const files = ['CLAUDE.md', 'api/CLAUDE.md', '.claude/settings.json'].map((filename) => ({ filename }))
+  const d = decide({ ...base, files })
+  assert.deepEqual([d.result, d.ready], ['pass', true])
+  assert.equal(decide({ ...base, files, verdict: verdict('필수') }).result, 'blocked')
+  const mixed = decide({ ...base, files: [...files, { filename: '.github/x.yml' }] })
+  assert.equal(mixed.result, 'manual')
+  assert.ok(mixed.note.includes('.github/x.yml') && !mixed.note.includes('CLAUDE.md'))
 })
 
 test('파일 목록이 잘릴 만큼 크면 사람에게 요청', () => {
