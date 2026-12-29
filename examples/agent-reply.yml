@@ -9,7 +9,6 @@ jobs:
   signal:
     if: >-
       vars.AGENT_REBUTTAL_ENABLED == 'true' &&
-      !(vars.AGENT_RELAY_ENABLED == 'true' && github.event.comment.user.login == github.repository_owner && contains(github.event.comment.body, '[Claude Code](')) &&
       github.event.comment.in_reply_to_id != null &&
       (github.event.comment.user.login == github.repository_owner || github.event.comment.user.login == 'chan99k-agent[bot]')
     runs-on: ubuntu-latest
