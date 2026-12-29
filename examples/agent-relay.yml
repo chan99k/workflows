@@ -1,0 +1,13 @@
+# 등록 레포의 .github/workflows/agent-relay.yml. AGENT_RELAY_ENABLED=true 일 때만 돈다
+name: agent-relay
+on:
+  pull_request_review_comment:
+    types: [created]
+  issue_comment:
+    types: [created]
+permissions: {}
+jobs:
+  call:
+    uses: chan99k/workflows/.github/workflows/agent-relay.yml@main
+    secrets:
+      GH_APP_PRIVATE_KEY: ${{ secrets.GH_APP_PRIVATE_KEY }}
