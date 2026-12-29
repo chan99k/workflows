@@ -1,0 +1,20 @@
+name: agent-relay
+description: Claude 세션이 소유자 계정으로 단 PR 답글을 App 명의로 옮긴다
+inputs:
+  app-id: { required: true }
+  private-key: { required: true }
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        GH_APP_ID: ${{ inputs.app-id }}
+        GH_APP_PRIVATE_KEY: ${{ inputs.private-key }}
+        GH_APP_REPO: ${{ github.repository }}
+        REPO: ${{ github.repository }}
+        OWNER_LOGIN: ${{ github.repository_owner }}
+      run: |
+        set -euo pipefail
+        TOKEN="$(node "$GITHUB_ACTION_PATH/../../lib/app-token.mjs")"
+        echo "::add-mask::$TOKEN"
+        GH_TOKEN="$TOKEN" node "$GITHUB_ACTION_PATH/relay.mjs"
