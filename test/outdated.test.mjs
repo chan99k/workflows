@@ -55,3 +55,10 @@ test('[필수] 스레드의 받음 답은 고친 것이 아니다', () => {
   const threads = [thread('aaaaaaa-1', { reply: { login: 'o', __typename: 'User' }, text: '받음: 확인' })]
   assert.deepEqual(outdated({ ...base, reviews, threads }).hide, [])
 })
+
+test('줄 댓글 스레드가 있는 [필수] 는 PR 댓글의 받음으로 끝나지 않는다', () => {
+  const reviews = [review('rv[bot]', body('aaaaaaa', ['aaaaaaa-1', '필수']))]
+  const issueComments = [{ user: { login: 'o' }, body: 'aaaaaaa-1 받음: 확인' }]
+  assert.deepEqual(outdated({ ...base, reviews, threads: [thread('aaaaaaa-1')], issueComments }).hide, [])
+  assert.equal(outdated({ ...base, reviews, issueComments }).hide.length, 1)
+})
