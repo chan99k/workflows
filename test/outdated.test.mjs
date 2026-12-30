@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { outdated } from '../lib/outdated.mjs'
+import { hideReviews, outdated, planOutdated } from '../lib/outdated.mjs'
 
 const body = (sha, ...findings) => `<!-- agent-review sha=${sha} result=pass -->\n\n총평\n\n<!-- agent-findings\n${findings.map(([id, tag]) => `- \`${id}\` **[${tag}]** \`a.js:1\``).join('\n')}\n-->`
 const review = (login, text, n = 1) => ({ user: { login }, body: text, html_url: `https://x/${n}`, node_id: `n${n}` })
@@ -27,4 +27,12 @@ test('답글, 해결, PR 댓글의 번호로 끝난 지적은 남은 것이 아�
   const threads = [thread('aaaaaaa-1', { reply: { login: 'o', __typename: 'User' } }), thread('aaaaaaa-2', { resolved: true })]
   const issueComments = [{ user: { login: 'bot[bot]' }, body: '- `aaaaaaa-3` 반려합니다.' }]
   assert.equal(outdated({ ...base, reviews, threads, issueComments }).hide.length, 1)
+})
+
+test('읽지 못하면 아무것도 접지 않고, 한 건을 접지 못해도 나머지는 접는다', () => {
+  const fail = () => { throw new Error('x') }
+  assert.deepEqual(planOutdated({ ...base, rest: fail, ghList: fail, repo: 'o/r', pr: 1 }), { hide: [], note: '' })
+  const tried = []
+  hideReviews({ reviews: [{ node_id: 'a' }, { node_id: 'b' }], rest: (path, body) => { tried.push(body.variables.id); if (tried.length === 1) throw new Error('x') } })
+  assert.deepEqual(tried, ['a', 'b'])
 })
