@@ -6,7 +6,7 @@ import { randomBytes } from 'node:crypto'
 import { createServer } from 'node:http'
 import { userInfo } from 'node:os'
 
-const NAME = 'chan99k-review-agent' // 이름을 바꾸려면 여기만 고친다
+const NAME = 'chan99k-review' // 이름을 바꾸려면 여기만 고친다
 const REPOS = ['chan99k/workflows', 'chan99k/dotfiles', 'chan99k/chan99k-blog']
 const PERMISSIONS = { pull_requests: 'write', contents: 'read' }
 const ENVIRONMENT = 'agent-pr'

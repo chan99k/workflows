@@ -6,14 +6,14 @@ on:
     inputs:
       bot-login:
         type: string
-        default: chan99k-agent[bot]
+        default: chan99k-dev[bot]
       # 리뷰를 게시하는 App. 레포에 그 App 의 키가 없으면 bot-login 의 App 이 대신 게시한다
       reviewer-login:
         type: string
-        default: chan99k-review-agent[bot]
+        default: chan99k-review[bot]
       allowed-bot:
         type: string
-        default: chan99k-agent
+        default: chan99k-dev
       # 중단 규칙: [필수]+[적극] 이 stop-findings 건 이상으로 막힌 회차가 max-blocked 번이면 중단한다
       max-blocked:
         type: string

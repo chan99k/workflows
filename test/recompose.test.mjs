@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { coAuthors, commitBlock, eligible, entangled, parsePlan, recompose, recomposedHead } from '../lib/recompose.mjs'
 import { decide } from '../lib/review.mjs'
 
-const BOT = 'chan99k-agent[bot]'
+const BOT = 'chan99k-dev[bot]'
 const pr = { state: 'open', draft: true, commits: 2, user: { login: BOT }, base: { ref: 'main' }, head: { sha: 'aaa', ref: 'feat/x', repo: { full_name: 'o/r' } } }
 const commit = (message) => ({ commit: { message } })
 const mine = commit('feat: a')
