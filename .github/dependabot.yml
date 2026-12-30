@@ -1,0 +1,12 @@
+# 액션은 commit SHA 와 버전 주석으로 고정하고, 새 버전은 Dependabot 이 PR 로 올린다
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: chore
+    groups:
+      actions:
+        patterns: ['*']
