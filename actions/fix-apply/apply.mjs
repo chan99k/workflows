@@ -3,7 +3,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { commitMessage, fixesLeft, parseReport, problem, pushFix, recordDeferred, targets } from '../../lib/fix.mjs'
 import { gh, ghList } from '../../lib/gh.mjs'
 import { notify, slackText } from '../../lib/notify.mjs'
-import { eligible, rewritableCommits, rewrite } from '../../lib/recompose.mjs'
+import { eligible, noteSkip, rewritableCommits, rewrite } from '../../lib/recompose.mjs'
 import { deferredReply, fixedReply, rejectedReply, resolveThreads } from '../../lib/resolve.mjs'
 import { at, positiveInt, quiet } from '../../lib/review.mjs'
 
@@ -102,7 +102,7 @@ if (missing.length > 0) {
   process.exit(0)
 }
 if (!now.draft) process.exit(0)
-const originals = now.commits > 1 ? rewritableCommits({ ghList, repo: REPO, botLogin: BOT_LOGIN, pr: now, sha: SHA }) : null
+const originals = now.commits > 1 ? rewritableCommits({ ghList, repo: REPO, botLogin: BOT_LOGIN, pr: now, sha: SHA, skip: (why) => noteSkip({ rest, ghList, repo: REPO, number: PR, why }) }) : null
 if (originals) {
   try {
     rewrite({ rest, repo: REPO, pr: now, sha: SHA, files: ghList(`repos/${REPO}/pulls/${PR}/files?per_page=100`), verdict: VERDICT, originals })

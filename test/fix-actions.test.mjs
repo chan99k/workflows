@@ -100,7 +100,7 @@ const line = a.join(' ')
 const input = a.includes('--input') ? fs.readFileSync(0, 'utf8') : ''
 fs.appendFileSync(process.env.LOG, line + ' ' + input.replace(/\\n/g, ' ') + '\\n')
 const out = (v) => console.log(JSON.stringify(a.includes('--slurp') ? [v] : v))
-const sha = 'a'.repeat(40)
+const sha = process.env.SHA
 const commit = (s) => ({ sha: s, parents: [{}], author: { type: 'User' }, commit: { message: 'feat: x', author: { name: 'u', email: 'u@x.io' } } })
 if (a[0] === 'pr') process.exit(0)
 if (/\\/reviews/.test(line)) out(input ? {} : [])
@@ -110,14 +110,24 @@ else if (/pulls\\/1\\/commits/.test(line)) out([commit('c1'), commit(sha)])
 else if (/pulls\\?state=open/.test(line)) out([])
 else if (/commits\\/\\w+\\/pulls/.test(line)) out([{ number: 1, state: 'open' }])
 else if (/timeline|issues\\/1\\/comments/.test(line)) out(input ? {} : [])
-else if (/compare/.test(line)) out({ merge_base_commit: { sha: 'base' } })
-else if (/git\\/trees\\/h/.test(line)) out({ truncated: false, tree: [{ path: 'a.js', mode: '100644', type: 'blob', sha: 'n' }] })
-else if (/git\\/trees/.test(line)) out({ sha: 'h' })
-else if (/git\\/commits\\/base/.test(line)) out({ tree: { sha: 'b' } })
-else if (/git\\/commits\\/a/.test(line)) out({ tree: { sha: 'h' } })
+else if (/compare/.test(line)) out({ merge_base_commit: { sha: process.env.FAKE_BASE } })
+else if (/git\\/trees/.test(line)) out({ sha: process.env.FAKE_TREE })
 else if (/git\\/commits/.test(line)) out({ sha: 'n'.repeat(40) })
 else out({ number: 1, state: 'open', draft: true, commits: 2, body: ['## Summary', '', '\`\`\`mermaid', 'flowchart LR', '  style B fill:#fff', '\`\`\`', '', '## Verification'].join('\\n'), user: { login: 'bot' }, base: { ref: 'main' }, head: { sha, ref: 'feat/x', repo: { full_name: 'o/r', node_id: 'R' } } })
 `
+
+// 재정돈이 가져올 원격. 커밋 두 개가 있는 실제 git 저장소
+function origin() {
+  const dir = temp()
+  const env = { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1', GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@x', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@x' }
+  const git = (...args) => execFileSync('git', args, { cwd: dir, env, encoding: 'utf8' }).trim()
+  const save = (text) => (writeFileSync(join(dir, 'a.js'), text), git('add', '-A'), git('commit', '-q', '-m', 'c'), git('rev-parse', 'HEAD'))
+  git('init', '-q')
+  git('config', 'uploadpack.allowAnySHA1InWant', 'true')
+  const base = save('1')
+  const sha = save('2')
+  return { SHA: sha, FAKE_BASE: base, FAKE_TREE: git('rev-parse', `${sha}^{tree}`), RECOMPOSE_REMOTE: dir }
+}
 
 test('답글 재리뷰: 받아들이면 ready 또는 재정돈, 거절하면 중단 한 번이고 수정은 시작하지 않는다', () => {
   const run = (findings, autofix) => {
@@ -126,12 +136,14 @@ test('답글 재리뷰: 받아들이면 ready 또는 재정돈, 거절하면 중
     chmodSync(join(dir, 'gh'), 0o755)
     writeFileSync(join(dir, 'log'), '')
     writeFileSync(join(dir, 'out'), '')
+    const remote = origin()
     const verdict = JSON.stringify({ summary: 's', findings, commits: [{ message: 'feat: a', files: ['a.js'] }] })
-    execFileSync('node', [script('publish/publish.mjs')], { env: { ...process.env, PATH: `${dir}:${process.env.PATH}`, LOG: join(dir, 'log'), GITHUB_OUTPUT: join(dir, 'out'), SLACK_WEBHOOK_URL: '', MODE: 'rebuttal', AUTOFIX: autofix, REPO: 'o/r', PR: '1', SHA: 'a'.repeat(40), VERDICT: verdict, BOT_LOGIN: 'bot', REVIEWER_LOGIN: 'rv', OWNER_LOGIN: 'o', MAX_BLOCKED: '2', STOP_FINDINGS: '1' } })
+    execFileSync('node', [script('publish/publish.mjs')], { env: { ...process.env, PATH: `${dir}:${process.env.PATH}`, LOG: join(dir, 'log'), GITHUB_OUTPUT: join(dir, 'out'), SLACK_WEBHOOK_URL: '', MODE: 'rebuttal', AUTOFIX: autofix, REPO: 'o/r', PR: '1', ...remote, VERDICT: verdict, BOT_LOGIN: 'bot', REVIEWER_LOGIN: 'rv', OWNER_LOGIN: 'o', MAX_BLOCKED: '2', STOP_FINDINGS: '1' } })
     return { log: readFileSync(join(dir, 'log'), 'utf8'), out: readFileSync(join(dir, 'out'), 'utf8') }
   }
   const off = run([], '').log
   assert.match(off, /pr ready 1/)
+  assert.match(off, /agent-recompose-skip/)
   assert.match(off, /agent-rebuttal sha=/)
   const on = run([], 'true').log
   assert.match(on, /updateRefs/)
