@@ -31,6 +31,12 @@ try {
   if (pr.head.sha !== SHA) throw new Error('그 사이 새 커밋이 올라왔습니다')
   const ids = REVIEWS.split(',').map(Number)
   const found = requests({ reviews: ghList(`repos/${REPO}/pulls/${PR}/reviews?per_page=100`), comments: ghList(`repos/${REPO}/pulls/${PR}/comments?per_page=100`), ids, ownerLogin: OWNER_LOGIN })
+  // 본문도 줄 댓글도 없는 리뷰는 실패가 아니다. 표식을 남겨 다시 돌지 않게 한다
+  if (found.length === 0) {
+    comment([...ids.map(changesMarker), '반영할 내용을 찾지 못했습니다. 리뷰 본문이나 줄 댓글에 적어 다시 Request changes 를 내 주세요.'].join('\n'))
+    askReview()
+    process.exit(0)
+  }
   const results = parseReport(REPORT, found.map((f) => f.id))
   if (results.length === 0) throw new Error('수정 모델이 결과를 내지 못했습니다')
   const fixed = results.filter((r) => r.action === 'fixed')

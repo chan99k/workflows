@@ -57,9 +57,9 @@ const line = a.join(' ')
 fs.appendFileSync(process.env.LOG, line + ' ' + (a.includes('--input') ? fs.readFileSync(0, 'utf8') : '') + '\\n')
 const out = (v) => console.log(JSON.stringify(a.includes('--slurp') ? [v] : v))
 if (a[0] === 'pr') process.exit(0)
-if (/pulls\\/1\\/reviews/.test(line)) out([{ id: 1, user: { login: 'o' }, state: 'CHANGES_REQUESTED', body: 'why?' }])
+if (/pulls\\/1\\/reviews/.test(line)) out([{ id: 1, user: { login: 'o' }, state: 'CHANGES_REQUESTED', body: process.env.EMPTY ? '' : 'why?' }])
 else if (/comments\\/7\\/replies/.test(line)) out({})
-else if (/pulls\\/1\\/comments/.test(line)) out([{ id: 7, pull_request_review_id: 1, user: { login: 'o' }, path: 'a.js', body: 'rename' }])
+else if (/pulls\\/1\\/comments/.test(line)) out(process.env.EMPTY ? [] : [{ id: 7, pull_request_review_id: 1, user: { login: 'o' }, path: 'a.js', body: 'rename' }])
 else if (/pulls\\?state=open/.test(line)) out([])
 else if (/git\\/commits\\/abc$/.test(line)) out({ tree: { sha: 't' } })
 else if (/git\\/(blobs|trees)/.test(line)) out({ sha: 'x' })
@@ -86,6 +86,13 @@ test('고친 요청은 커밋을 더해 답하고 표식을 남긴 뒤 리뷰를
   assert.match(log, /comments\/7\/replies .*fedcba9 에서 반영했습니다/)
   assert.ok(log.includes(changesMarker(1)))
   assert.match(log, /--add-reviewer o/)
+})
+
+test('본문도 줄 댓글도 없는 리뷰는 안내와 표식만 남긴다', () => {
+  const { status, log } = run({ EMPTY: '1' })
+  assert.equal(status, 0, log)
+  assert.ok(log.includes(changesMarker(1)))
+  assert.ok(!log.includes('git/refs'))
 })
 
 test('그 사이 새 커밋이 있으면 올리지 않고 표식도 남기지 않는다', () => {
