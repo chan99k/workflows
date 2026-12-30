@@ -150,6 +150,7 @@ jobs:
           autofix: ${{ vars.AGENT_AUTOFIX_ENABLED }}
           auto-resolve: ${{ vars.AGENT_AUTO_RESOLVE_ENABLED }}
           answer-all: ${{ vars.AGENT_ANSWER_ALL_ENABLED }}
+          hide-outdated: ${{ vars.AGENT_HIDE_OUTDATED_ENABLED }}
           stop-findings: ${{ inputs.stop-findings }}
 
   # 구현 에이전트. 리뷰와 마찬가지로 쓰기 토큰이 없고, pr-head 아래 파일만 고친다
