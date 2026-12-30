@@ -29,6 +29,12 @@ test('답글, 해결, PR 댓글의 번호로 끝난 지적은 남은 것이 아�
   assert.equal(outdated({ ...base, reviews, threads, issueComments }).hide.length, 1)
 })
 
+test('번호를 적기만 한 PR 댓글은 답이 아니다', () => {
+  const reviews = [review('rv[bot]', body('aaaaaaa', ['aaaaaaa-1', '필수']))]
+  const issueComments = [{ user: { login: 'o' }, body: '`aaaaaaa-1` 은 아직 못 봤어요' }]
+  assert.deepEqual(outdated({ ...base, reviews, issueComments }).hide, [])
+})
+
 test('읽지 못하면 아무것도 접지 않고, 한 건을 접지 못해도 나머지는 접는다', () => {
   const fail = () => { throw new Error('x') }
   assert.deepEqual(planOutdated({ ...base, rest: fail, ghList: fail, repo: 'o/r', pr: 1 }), { hide: [], note: '' })
