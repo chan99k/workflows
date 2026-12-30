@@ -8,7 +8,8 @@ permissions:
   contents: read
   pull-requests: read
 concurrency:
-  group: agent-review-${{ github.event.workflow_run.head_branch }}-${{ github.event.workflow_run.event }}
+  # 건너뛴 신호가 기다리는 실행을 밀어내지 않게 결과도 묶는다
+  group: agent-review-${{ github.event.workflow_run.head_branch }}-${{ github.event.workflow_run.event }}-${{ github.event.workflow_run.conclusion }}
   # 답글 신호는 도는 리뷰를 끊지 않는다
   cancel-in-progress: ${{ github.event.workflow_run.event == 'pull_request' }}
 jobs:

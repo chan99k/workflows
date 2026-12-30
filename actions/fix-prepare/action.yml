@@ -1,7 +1,10 @@
 name: agent-fix prepare
 description: 고칠 지적과 작업 폴더를 준비한다
 inputs:
-  verdict: { required: true }
+  verdict: { required: false, default: '' }
+  reviews: { required: false, default: '' }
+  pr: { required: false, default: '' }
+  github-token: { required: false, default: '' }
   sha: { required: true }
   answer-all: { required: false, default: '' }
   edits: { required: false, default: 'true' }
@@ -16,6 +19,11 @@ runs:
       shell: bash
       env:
         VERDICT: ${{ inputs.verdict }}
+        REVIEWS: ${{ inputs.reviews }}
+        PR: ${{ inputs.pr }}
+        REPO: ${{ github.repository }}
+        OWNER_LOGIN: ${{ github.repository_owner }}
+        GH_TOKEN: ${{ inputs.github-token }}
         SHA: ${{ inputs.sha }}
         ANSWER_ALL: ${{ inputs.answer-all }}
         EDITS: ${{ inputs.edits }}

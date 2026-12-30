@@ -9,6 +9,7 @@ inputs:
   pr: { required: true }
   sha: { required: true }
   verdict: { required: false, default: '' }
+  reviews: { required: false, default: '' }
   report: { required: false, default: '' }
   changes: { required: false, default: '' }
   bot-login: { required: true }
@@ -33,6 +34,7 @@ runs:
         PR: ${{ inputs.pr }}
         SHA: ${{ inputs.sha }}
         VERDICT: ${{ inputs.verdict }}
+        REVIEWS: ${{ inputs.reviews }}
         REPORT: ${{ inputs.report }}
         CHANGES: ${{ inputs.changes }}
         BOT_LOGIN: ${{ inputs.bot-login }}
@@ -47,4 +49,6 @@ runs:
         set -euo pipefail
         TOKEN="$(node "$GITHUB_ACTION_PATH/../../lib/app-token.mjs")"
         echo "::add-mask::$TOKEN"
-        GH_TOKEN="$TOKEN" node "$GITHUB_ACTION_PATH/apply.mjs"
+        SCRIPT=apply.mjs
+        if [ "$MODE" = changes ]; then SCRIPT=changes.mjs; fi
+        GH_TOKEN="$TOKEN" node "$GITHUB_ACTION_PATH/$SCRIPT"

@@ -58,9 +58,7 @@ abcdef0-3 뒤집음
 2. 환경 `agent-pr`: 변수 `GH_APP_ID`, 시크릿 `GH_APP_PRIVATE_KEY`, `CLAUDE_CODE_OAUTH_TOKEN`
 3. App 을 레포에 설치 (Contents 쓰기, Pull requests 쓰기). Contents 쓰기는 커밋 재정돈이 씁니다
    - 리뷰 전용 App(Pull requests 쓰기, Contents 읽기): `node scripts/create-review-app.mjs` 로 만들고, 다른 레포에는 `register owner/repo` 로 `REVIEW_APP_ID`, `REVIEW_APP_PRIVATE_KEY` 를 등록합니다. 없으면 PR 작성 App 이 리뷰도 게시합니다
-4. `examples/` 의 호출 파일 두 개를 복사. 호출은 `@main` 을 가리킨다(공개하면 tag 나 SHA 로 고정). 테스트 workflow 이름은 `test`, `pull_request` 로 시작
-
-이 레포가 비공개인 동안에는 Settings > Actions > General > Access 에서 같은 소유자의 레포에 공유를 켜야 한다.
+4. `examples/` 의 호출 파일 두 개를 복사. 호출은 `@main` 을 가리킨다. 테스트 workflow 이름은 `test`, `pull_request` 로 시작
 
 ## 시험
 
@@ -94,6 +92,24 @@ node --test 'test/*.test.mjs'
 ## 알림
 
 판정 실패, 비밀값 감지, 리뷰 App 토큰 발급 실패, 중단은 Slack 으로 알립니다. 환경 `agent-pr` 에 시크릿 `SLACK_WEBHOOK_URL`(incoming webhook)을 등록합니다. 없거나 전송이 실패하면 판정 실패와 비밀값 감지는 리뷰에 남깁니다. 중단은 PR 댓글도 함께 남깁니다.
+
+## Request changes 반영
+
+PR 에 Request changes 를 제출하면 구현 에이전트가 리뷰 본문과 줄 댓글을 읽어 커밋을 더하고, 요청마다 답합니다. 그 커밋은 test 와 자동 리뷰를 다시 거치고, 리뷰 요청이 다시 옵니다. 켜려면 레포 변수 `AGENT_CHANGES_ENABLED=true` 와 `agent-reply.yml`(`examples/agent-reply.yml`)을 두고, 호출 파일의 `workflows` 에 `agent-reply` 를 더합니다(기본 꺼짐).
+
+- 저장소 소유자가 낸 리뷰만 읽습니다. 대상은 같은 레포의 열린 bot PR 입니다. Comment 나 Approve 리뷰에는 반응하지 않습니다
+- ready 였던 PR 도 반영합니다. 커밋을 더할 뿐 다시 쓰지 않습니다. Request changes 를 받은 PR 은 커밋 재정돈과 지적 자동 수정 대상에서 빠집니다
+- 위에 쌓인 PR 이 있어도 반영하고, 그 PR 번호를 댓글에 남깁니다
+- 구현 에이전트는 명령 실행과 네트워크가 없어 화면 캡처나 실행 결과가 필요한 요청은 이유를 답합니다. `.github`, `.claude`, `CLAUDE.md`, `.mcp.json` 과 PR 본문은 고치지 않습니다
+- 횟수 제한이 없습니다. 중단 규칙에 걸린 PR 은 커밋은 더하지만 자동 리뷰가 다시 돌지 않습니다
+- 켜기 전에 낸 Request changes 는 다시 제출해야 반영됩니다
+
+### 공개, 비공개 레포
+
+- 공개 레포는 누구나 Request changes 를 남길 수 있어, 신호와 실행 양쪽에서 작성자가 소유자인지, PR 이 같은 레포의 것인지 확인합니다
+- `pull_request_review` workflow 는 PR 의 merge commit 에 있는 파일로 돕니다. 그래서 신호는 비밀값 없이 끝내고, 비밀값을 쓰는 일은 기본 브랜치의 `agent-review` 가 합니다
+- 비공개 레포도 이 공개 레포의 workflow 를 부를 수 있습니다. 반대로 공개 레포는 비공개 레포의 재사용 workflow 를 부를 수 없습니다
+- 비공개 레포의 실행 시간은 Actions 사용량에 포함됩니다
 
 ## 반려 답글로 다시 리뷰
 

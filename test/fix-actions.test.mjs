@@ -156,11 +156,31 @@ else out({ state: 'open', draft: true, user: { login: 'bot' }, base: { ref: 'mai
   chmodSync(join(dir, 'gh'), 0o755)
   const run = (OLD) => {
     writeFileSync(join(dir, 'out'), '')
-    execFileSync('node', [script('context/context.mjs')], { env: { ...process.env, PATH: `${dir}:${process.env.PATH}`, OLD, REPLY_TITLE: 'reply 7', OWNER_LOGIN: 'o', REPO: 'o/r', SHA: 'x', BASE: 'main', BOT_LOGIN: 'bot', REVIEWER_LOGIN: 'rv', MAX_BLOCKED: '2', STOP_FINDINGS: '1', GITHUB_OUTPUT: join(dir, 'out') } })
+    execFileSync('node', [script('context/context.mjs')], { env: { ...process.env, PATH: `${dir}:${process.env.PATH}`, OLD, REPLY_TITLE: 'reply 7', REPLY_EVENT: 'pull_request_review_comment', OWNER_LOGIN: 'o', REPO: 'o/r', SHA: 'x', BASE: 'main', BOT_LOGIN: 'bot', REVIEWER_LOGIN: 'rv', MAX_BLOCKED: '2', STOP_FINDINGS: '1', GITHUB_OUTPUT: join(dir, 'out') } })
     return readFileSync(join(dir, 'out'), 'utf8')
   }
   assert.match(run(''), /run=true\nmode=rebuttal\npr=7\nsha=head/)
   assert.match(run('1'), /run=false/)
+})
+
+test('Request changes 신호는 이벤트 종류와 제목이 맞을 때만 돈다', () => {
+  const dir = temp()
+  writeFileSync(join(dir, 'gh'), `#!/usr/bin/env node
+const a = process.argv.slice(2)
+const line = a.join(' ')
+const out = (v) => console.log(JSON.stringify(a.includes('--slurp') ? [v] : v))
+if (/reviews/.test(line)) out([{ id: 3, user: { login: 'o' }, state: 'CHANGES_REQUESTED', commit_id: 'head' }])
+else if (/comments/.test(line)) out([])
+else out({ state: 'open', draft: false, user: { login: 'bot' }, base: { ref: 'main' }, head: { sha: 'head', repo: { full_name: 'o/r' } } })
+`)
+  chmodSync(join(dir, 'gh'), 0o755)
+  const run = (REPLY_EVENT) => {
+    writeFileSync(join(dir, 'out'), '')
+    execFileSync('node', [script('context/context.mjs')], { env: { ...process.env, PATH: `${dir}:${process.env.PATH}`, REPLY_TITLE: 'changes 7', REPLY_EVENT, OWNER_LOGIN: 'o', REPO: 'o/r', SHA: 'x', BASE: 'main', BOT_LOGIN: 'bot', REVIEWER_LOGIN: 'rv', MAX_BLOCKED: '2', STOP_FINDINGS: '1', GITHUB_OUTPUT: join(dir, 'out') } })
+    return readFileSync(join(dir, 'out'), 'utf8')
+  }
+  assert.match(run('pull_request_review'), /reviews=3\nrun=true\nmode=changes\npr=7\nsha=head/)
+  assert.match(run('pull_request_review_comment'), /run=false/)
 })
 
 test('모든 지적에 답하기: 미룬 것은 이슈에 적고 ready, [필수] 미룸과 이슈 실패는 draft', () => {
