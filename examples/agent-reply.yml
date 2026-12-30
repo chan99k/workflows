@@ -10,7 +10,7 @@ jobs:
     if: >-
       vars.AGENT_REBUTTAL_ENABLED == 'true' &&
       github.event.comment.in_reply_to_id != null &&
-      (github.event.comment.user.login == github.repository_owner || github.event.comment.user.login == 'chan99k-agent[bot]')
+      (github.event.comment.user.login == github.repository_owner || github.event.comment.user.login == 'chan99k-dev[bot]')
     runs-on: ubuntu-latest
     timeout-minutes: 1
     steps:

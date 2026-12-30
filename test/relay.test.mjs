@@ -21,7 +21,7 @@ test('사람의 글, 인용, 수정 이벤트, 이슈 댓글은 건드리지 않
     '꼬리말 없음': review({ body: '사람이 쓴 답' }),
     '꼬리말 인용 뒤에 글': review({ body: `인용${footer}\n\n이건 왜 붙나요` }),
     '꼬리말만 있음': review({ body: footer }),
-    '다른 작성자': review({ user: { login: 'chan99k-agent[bot]' } }),
+    '다른 작성자': review({ user: { login: 'chan99k-dev[bot]' } }),
     '답글 아닌 줄 댓글': review({ in_reply_to_id: undefined }),
     '수정 이벤트': { ...review(), action: 'edited' },
     'PR 아닌 이슈': { action: 'created', comment: comment(), issue: { number: 4 } },

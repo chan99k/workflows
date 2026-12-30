@@ -7,10 +7,10 @@ on:
     inputs:
       bot-login:
         type: string
-        default: chan99k-agent[bot]
+        default: chan99k-dev[bot]
       reviewer-login:
         type: string
-        default: chan99k-review-agent[bot]
+        default: chan99k-review[bot]
     secrets:
       GH_APP_PRIVATE_KEY:
         required: false
