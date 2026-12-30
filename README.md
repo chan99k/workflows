@@ -85,6 +85,8 @@ node --test 'test/*.test.mjs'
 - merge 커밋이 있거나, 다른 열린 PR 과 커밋을 함께 가지거나, 그 위에 쌓인 PR 이 있으면 건너뜁니다
 - 사람 작성자는 새 커밋에 `Co-authored-by` 로 남습니다
 - 직접 작업 중인 브랜치라면 PR 댓글의 `git rebase --onto` 명령으로 맞춥니다
+- 커밋은 runner 의 임시 저장소에서 `git reset --soft <분기점>` 뒤 계획대로 나눕니다. 파일을 꺼내지 않고 hook 과 filter 를 끄므로 PR 의 코드는 실행되지 않습니다. 그 commit 을 push 하지 않고 같은 tree 와 메시지로 API 에서 다시 만듭니다(App 서명이 붙어 서명 필수 레포에서도 머지됩니다)
+- 커밋이 2개 이상인 bot PR 을 건너뛰면 이유를 PR 댓글로 남깁니다(같은 이유는 한 번)
 - 파일 내용(tree)이 리뷰한 것과 다르거나, 그 사이 새 push 가 있으면 덮어쓰지 않습니다. 계획이 틀리면 draft 로 두고 리뷰를 요청합니다
 - 새 커밋의 작성자는 App bot 입니다(GitHub 서명). 파일 단위로만 묶습니다. 원래 커밋 메시지의 이슈 번호 같은 표기는 남지 않을 수 있습니다
 - 덮어쓴 뒤 로컬 브랜치는 `git fetch origin <branch> <이전 head> && git rebase --onto origin/<branch> <이전 head>` 로 맞춥니다. 이전 head 는 PR 댓글에 남습니다
