@@ -2,12 +2,13 @@ import { appendFileSync } from 'node:fs'
 import { fixesLeft, shouldFix } from '../../lib/fix.mjs'
 import { gh, ghList } from '../../lib/gh.mjs'
 import { notify, slackText } from '../../lib/notify.mjs'
+import { hideReviews, planOutdated } from '../../lib/outdated.mjs'
 import { resolveThreads } from '../../lib/resolve.mjs'
 import { rebuttalMarker } from '../../lib/replies.mjs'
 import { eligible, recomposedHead, rewritableCommits, rewrite } from '../../lib/recompose.mjs'
 import { countBlocked, decide, positiveInt, readiedBy, stopNotice } from '../../lib/review.mjs'
 
-const { MODE, REPO, PR, SHA, VERDICT, BOT_LOGIN, REVIEWER_LOGIN, REVIEW_TOKEN, OWNER_LOGIN, MAX_BLOCKED, STOP_FINDINGS, SLACK_WEBHOOK_URL, REVIEW_MINT_FAILED, GITHUB_OUTPUT, AUTOFIX, ANSWER_ALL, AUTO_RESOLVE } = process.env
+const { MODE, REPO, PR, SHA, VERDICT, BOT_LOGIN, REVIEWER_LOGIN, REVIEW_TOKEN, OWNER_LOGIN, MAX_BLOCKED, STOP_FINDINGS, SLACK_WEBHOOK_URL, REVIEW_MINT_FAILED, GITHUB_OUTPUT, AUTOFIX, ANSWER_ALL, AUTO_RESOLVE, HIDE_OUTDATED } = process.env
 const alert = (message) => notify(SLACK_WEBHOOK_URL, slackText({ repo: REPO, pr: PR, message }))
 // 리뷰 App 을 쓰기 전의 리뷰와 토큰이 없어 대신 게시한 리뷰도 회차에 센다
 const reviewers = [BOT_LOGIN, REVIEWER_LOGIN]
@@ -70,17 +71,22 @@ if (decision.stop) {
 }
 // 답글 재리뷰는 head 마다 한 번이다. 표식이 그 횟수를 센다
 const post = (body, comments) => gh(['api', `repos/${REPO}/pulls/${PR}/reviews`, '--input', '-'], JSON.stringify({ commit_id: reviewed, event: 'COMMENT', body: MODE === 'rebuttal' ? `${body}\n\n${rebuttalMarker(SHA)}` : body, comments }), REVIEW_TOKEN)
+// 새 head 의 리뷰를 올리면 봇의 옛 리뷰 총평을 접는다
+const asReviewer = (path, body) => JSON.parse(gh(['api', path, '--input', '-'], JSON.stringify(body), REVIEW_TOKEN))
+const old = HIDE_OUTDATED === 'true' ? planOutdated({ rest: asReviewer, ghList, repo: REPO, pr: PR, reviewers, sha: reviewed, botLogin: BOT_LOGIN, ownerLogin: OWNER_LOGIN }) : { hide: [], note: '' }
+const withOld = (body) => (old.note ? `${body}\n\n${old.note}` : body)
 // 판정 실패, 비밀값 감지는 지적이 아니라 알림이다. Slack 으로 못 보냈을 때만 리뷰에 남긴다
 if (!(decision.result === 'error' && await alert(decision.note))) {
   try {
-    post(decision.body, decision.comments)
+    post(withOld(decision.body), decision.comments)
   } catch (error) {
     // 422 는 GitHub 가 받지 않았다는 답이다. 응답만 잃은 실패를 다시 올리면 리뷰가 두 번 달린다
     if (decision.comments.length === 0 || !/HTTP 422/.test(`${error.message}${error.stderr ?? ''}`)) throw error
     // 줄 위치를 GitHub 가 거절하면 지적을 잃지 않게 본문에 모두 싣는다
     console.log(`::warning::인라인 댓글 게시 실패, 본문에 모아 게시한다: ${error.message}`)
-    post(decision.fallbackBody, [])
+    post(withOld(decision.fallbackBody), [])
   }
+  hideReviews({ rest: asReviewer, reviews: old.hide })
 }
 
 // [필수]가 없다고 판정했으면 답으로 끝난 스레드를 닫는다
