@@ -13,7 +13,7 @@ jobs:
       (github.event_name == 'pull_request_review_comment' &&
        vars.AGENT_REBUTTAL_ENABLED == 'true' &&
        github.event.comment.in_reply_to_id != null &&
-       (github.event.comment.user.login == github.repository_owner || github.event.comment.user.login == 'chan99k-agent[bot]')) ||
+       (github.event.comment.user.login == github.repository_owner || github.event.comment.user.login == 'chan99k-dev[bot]')) ||
       (github.event_name == 'pull_request_review' &&
        vars.AGENT_CHANGES_ENABLED == 'true' &&
        github.event.review.state == 'changes_requested' &&
