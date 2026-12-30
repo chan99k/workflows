@@ -13,6 +13,7 @@ outputs:
   mode: { value: '${{ steps.find.outputs.mode }}' }
   pr: { value: '${{ steps.find.outputs.pr }}' }
   sha: { value: '${{ steps.find.outputs.sha }}' }
+  reviews: { value: '${{ steps.find.outputs.reviews }}' }
 runs:
   using: composite
   steps:

@@ -41,7 +41,8 @@ jobs:
       vars.AGENT_REVIEW_ENABLED == 'true' &&
       github.event.workflow_run.conclusion == 'success' &&
       (github.event.workflow_run.event == 'pull_request' ||
-       (github.event.workflow_run.event == 'pull_request_review_comment' && vars.AGENT_REBUTTAL_ENABLED == 'true'))
+       (github.event.workflow_run.event == 'pull_request_review_comment' && vars.AGENT_REBUTTAL_ENABLED == 'true') ||
+       (github.event.workflow_run.event == 'pull_request_review' && vars.AGENT_CHANGES_ENABLED == 'true'))
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
@@ -49,6 +50,7 @@ jobs:
       pr: ${{ steps.find.outputs.pr }}
       mode: ${{ steps.find.outputs.mode }}
       sha: ${{ steps.find.outputs.sha }}
+      reviews: ${{ steps.find.outputs.reviews }}
     steps:
       - id: find
         uses: $/actions/context
@@ -58,13 +60,13 @@ jobs:
           reviewer-login: ${{ inputs.reviewer-login }}
           max-blocked: ${{ inputs.max-blocked }}
           stop-findings: ${{ inputs.stop-findings }}
-          reply-title: ${{ github.event.workflow_run.event == 'pull_request_review_comment' && github.event.workflow_run.display_title || '' }}
+          reply-title: ${{ github.event.workflow_run.event != 'pull_request' && github.event.workflow_run.display_title || '' }}
           github-token: ${{ github.token }}
 
   # 모델이 도는 job. 쓰기 토큰이 없다
   review:
     needs: context
-    if: needs.context.outputs.run == 'true' && needs.context.outputs.mode != 'ready'
+    if: needs.context.outputs.run == 'true' && needs.context.outputs.mode != 'ready' && needs.context.outputs.mode != 'changes'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     environment: agent-pr
@@ -122,7 +124,7 @@ jobs:
   publish:
     needs: [context, review]
     # 모델 job 이 실패해도 돌아서 draft 를 지키고 알린다
-    if: always() && needs.context.outputs.run == 'true' && needs.review.result != 'cancelled'
+    if: always() && needs.context.outputs.run == 'true' && needs.context.outputs.mode != 'changes' && needs.review.result != 'cancelled'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     environment: agent-pr
@@ -152,10 +154,11 @@ jobs:
           answer-all: ${{ vars.AGENT_ANSWER_ALL_ENABLED }}
           stop-findings: ${{ inputs.stop-findings }}
 
-  # 구현 에이전트. 리뷰와 마찬가지로 쓰기 토큰이 없고, pr-head 아래 파일만 고친다
+  # 구현 에이전트. 리뷰와 마찬가지로 쓰기 토큰이 없고, pr-head 아래 파일만 고친다.
+  # 리뷰가 막혔을 때와 소유자가 Request changes 를 냈을 때(mode=changes) 돈다
   fix:
     needs: [context, review, publish]
-    if: ${{ !cancelled() && needs.publish.outputs.fix == 'true' }}
+    if: ${{ !cancelled() && (needs.publish.outputs.fix == 'true' || (needs.context.outputs.mode == 'changes' && needs.context.outputs.run == 'true')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     environment: agent-pr
@@ -180,6 +183,9 @@ jobs:
           answer-all: ${{ vars.AGENT_ANSWER_ALL_ENABLED }}
           edits: ${{ needs.publish.outputs.edits }}
           round: ${{ needs.publish.outputs.round }}
+          reviews: ${{ needs.context.outputs.reviews }}
+          pr: ${{ needs.context.outputs.pr }}
+          github-token: ${{ github.token }}
       - id: model
         uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1
         with:
@@ -202,7 +208,7 @@ jobs:
   # 모델 job 이 실패해도 돌아서 알린다
   apply:
     needs: [context, review, publish, fix]
-    if: ${{ !cancelled() && needs.publish.outputs.fix == 'true' }}
+    if: ${{ !cancelled() && (needs.publish.outputs.fix == 'true' || (needs.context.outputs.mode == 'changes' && needs.context.outputs.run == 'true')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     environment: agent-pr
@@ -217,6 +223,8 @@ jobs:
           app-id: ${{ vars.GH_APP_ID }}
           private-key: ${{ secrets.GH_APP_PRIVATE_KEY }}
           slack-webhook-url: ${{ secrets.SLACK_WEBHOOK_URL }}
+          mode: ${{ needs.context.outputs.mode == 'changes' && 'changes' || 'apply' }}
+          reviews: ${{ needs.context.outputs.reviews }}
           pr: ${{ needs.context.outputs.pr }}
           sha: ${{ needs.context.outputs.sha }}
           verdict: ${{ needs.review.outputs.verdict }}
@@ -238,7 +246,8 @@ jobs:
       github.event.workflow_run.event == 'pull_request' &&
       github.event.workflow_run.conclusion == 'failure' &&
       github.event.workflow_run.head_repository.full_name == github.repository &&
-      contains(github.event.workflow_run.head_commit.message, 'Agent-Fix: yes')
+      (contains(github.event.workflow_run.head_commit.message, 'Agent-Fix: yes') ||
+       contains(github.event.workflow_run.head_commit.message, 'Agent-Requested-Fix: yes'))
     runs-on: ubuntu-latest
     timeout-minutes: 5
     environment: agent-pr

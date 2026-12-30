@@ -1,4 +1,5 @@
 import { appendFileSync } from 'node:fs'
+import { pendingReviews } from '../../lib/changes.mjs'
 import { gh, ghList } from '../../lib/gh.mjs'
 import { recomposedHead } from '../../lib/recompose.mjs'
 import { rebuttalDue, stopped } from '../../lib/replies.mjs'
@@ -12,6 +13,15 @@ const done = (run, mode, number, sha) => {
   console.log(`pr=${number ?? '-'} run=${run} mode=${mode}`)
   appendFileSync(GITHUB_OUTPUT, `run=${run}\nmode=${mode}\npr=${number ?? ''}\nsha=${sha}\n`)
   process.exit(0)
+}
+
+// Request changes 신호. 답글 신호와 같이 제목의 번호만 받는다
+const changed = /^changes (\d+)$/.exec(REPLY_TITLE ?? '')?.[1]
+if (changed) {
+  const target = JSON.parse(gh(['api', `repos/${REPO}/pulls/${changed}`]))
+  const ids = pendingReviews({ pr: target, repo: REPO, botLogin: BOT_LOGIN, ownerLogin: OWNER_LOGIN, reviews: ghList(`repos/${REPO}/pulls/${changed}/reviews?per_page=100`), issueComments: ghList(`repos/${REPO}/issues/${changed}/comments?per_page=100`) })
+  appendFileSync(GITHUB_OUTPUT, `reviews=${ids.join(',')}\n`)
+  done(ids.length > 0, 'changes', changed, target.head.sha)
 }
 
 // 답글 신호. 신호 workflow 는 PR 브랜치의 파일이라 제목의 번호만 받고, 조건은 모두 API 로 다시 확인한다
