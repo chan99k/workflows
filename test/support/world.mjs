@@ -74,7 +74,7 @@ export function world(vars = {}) {
 
   // test 실패. agent-review.yml 의 fix-failed job 은 커밋 메시지의 표시로만 돈다
   const testFails = (sha = head()) => {
-    if (!/Agent-(Fix|Requested-Fix): yes/.test(git(['log', '-1', '--format=%B', sha]))) return
+    if (git(['log', '-1', '--format=%an', sha]) !== BOT && !/Agent-(Fix|Requested-Fix): yes/.test(git(['log', '-1', '--format=%B', sha]))) return
     step('fix-apply/apply.mjs', { MODE: 'test-failed', SHA: sha })
   }
 

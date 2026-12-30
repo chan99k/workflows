@@ -11,7 +11,9 @@ CONSTANTS
   AutoFix, AnswerAll, Rebuttal, Changes,   \* 레포 변수
   Sequential,   \* TRUE 면 사람과 test 는 봇이 모두 쉴 때만 움직인다(경쟁 없음)
   TestMayFail,  \* test 가 실패할 수 있다
-  OwnerMayReady
+  OwnerMayReady,
+  NotifyBotHead,  \* fix-failed 가 bot 이 올린 head 의 test 실패를 모두 알린다
+  CancelOldTest   \* 새 head 가 생기면 도는 옛 test 를 취소한다(test workflow 의 concurrency)
 
 VARIABLES
   head,       \* 브랜치 끝 [id, tree, by]
@@ -66,7 +68,7 @@ EnvTurn == ~merged /\ (~Sequential \/ BotIdle)
 NewHead(tree, by) ==
   /\ head' = [id |-> nextId, tree |-> tree, by |-> by]
   /\ nextId' = nextId + 1
-  /\ tests' = tests \cup {nextId}
+  /\ tests' = (IF CancelOldTest THEN {} ELSE tests) \cup {nextId}
   /\ opener' = IF opener = "idle" THEN "pending" ELSE opener
 
 ----------------------------------------------------------------------------
@@ -97,7 +99,7 @@ TestFails(sha) ==
   /\ TestMayFail /\ EnvTurn /\ sha \in tests
   /\ tests' = tests \ {sha}
   /\ failed' = failed \cup {sha}
-  /\ asked' = IF head.id = sha /\ head.by \in {"fix", "requested"} THEN asked \cup {sha} ELSE asked
+  /\ asked' = IF head.id = sha /\ head.by \in {"fix", "requested"} \cup (IF NotifyBotHead THEN {"recompose"} ELSE {}) THEN asked \cup {sha} ELSE asked
   /\ UNCHANGED <<head, nextId, fixes, draft, readyBy, seen, merged, reviews, answered, markers, run, waiting, opener, rcPending, pushes, rcs, last, issue, resolved>>
 
 OwnerReady ==

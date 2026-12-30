@@ -137,6 +137,7 @@ test('하네스의 중단 규칙 값이 workflow 기본값과 같다', () => {
 })
 
 test('fix-failed job 의 조건이 test 의 가정과 같다', () => {
+  assert.match(readFileSync(new URL('../.github/workflows/agent-review.yml', import.meta.url), 'utf8'), /head_commit\.author\.name == inputs\.bot-login/)
   const yml = readFileSync(new URL('../.github/workflows/agent-review.yml', import.meta.url), 'utf8')
   assert.match(yml, /contains\(github\.event\.workflow_run\.head_commit\.message, 'Agent-Fix: yes'\)/)
   assert.match(yml, /contains\(github\.event\.workflow_run\.head_commit\.message, 'Agent-Requested-Fix: yes'\)/)
@@ -187,13 +188,12 @@ test('알려진 결함 3: ready 모드의 head 확인과 ready 사이의 push', 
   unreviewedReady(w)
 })
 
-test('알려진 결함 4: 재정돈한 head 의 test 가 실패하면 아무도 부르지 않는다', () => {
+test('재정돈한 head 의 test 가 실패하면 소유자를 부른다', () => {
   const w = fixedOnce()
   w.review()
   w.testFails()
   assert.equal(isReady(w), false)
-  assert.equal(w.askedOwner(), false)
-  assert.ok(!w.state().events.some((e) => e.type === 'comment' && e.body.startsWith('<!-- agent-fix -->')))
+  assert.ok(w.askedOwner())
 })
 
 test('알려진 결함 5: 브랜치를 옮긴 직후 실행이 취소되면 새 head 에 리뷰 없이 ready 가 된다', () => {
@@ -207,16 +207,8 @@ test('알려진 결함 5: 브랜치를 옮긴 직후 실행이 취소되면 새 
   assert.equal(w.reviewedPass(), false)
 })
 
-// 옛 head 의 test 가 늦게 성공하면 concurrency group 이 같아 지금 head 의 리뷰를 취소한다. 옛 실행은 아무것도 하지 않는다
-test('알려진 결함 6: 늦게 끝난 옛 test 가 지금 head 의 리뷰를 취소하면 리뷰도 알림도 없다', () => {
-  const w = opened()
-  const old = w.head()
-  w.push()
-  const ctx = w.context()
-  w.hook('before', 'repos/o/r/pulls/1/reviews --input', 'cancel')
-  assert.throws(() => w.publish(ctx))
-  assert.equal(w.context(old).run, 'false')
-  assert.equal(isReady(w), false)
-  assert.equal(w.state().reviews.length, 0)
-  assert.equal(w.askedOwner(), false)
+// 늦게 끝난 옛 test 의 신호는 지금 head 의 리뷰를 취소한다(같은 concurrency group). 옛 test 를 취소해 신호가 생기지 않게 한다
+test('test workflow 는 새 push 가 오면 옛 실행을 취소한다', () => {
+  const yml = readFileSync(new URL('../.github/workflows/test.yml', import.meta.url), 'utf8')
+  assert.match(yml, /concurrency:\n\s+group: test-\$\{\{ github\.ref \}\}\n\s+cancel-in-progress: true/)
 })

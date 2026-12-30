@@ -2,6 +2,10 @@ name: test
 on: pull_request
 permissions:
   contents: read
+# 새 push 가 오면 옛 test 를 취소한다. 옛 test 가 늦게 성공하면 지금 head 의 리뷰를 취소한다(agent-review 의 concurrency)
+concurrency:
+  group: test-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   test:
     runs-on: ubuntu-latest

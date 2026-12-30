@@ -241,14 +241,15 @@ jobs:
           round: ${{ needs.publish.outputs.round }}
           max-blocked: ${{ inputs.max-blocked }}
 
-  # 자동 수정 커밋에서 test 가 실패하면 리뷰가 돌지 않아 조용히 멈춘다
+  # bot 이 올린 커밋(자동 수정, 재정돈)에서 test 가 실패하면 리뷰가 돌지 않아 조용히 멈춘다
   fix-failed:
     if: >-
       vars.AGENT_REVIEW_ENABLED == 'true' &&
       github.event.workflow_run.event == 'pull_request' &&
       github.event.workflow_run.conclusion == 'failure' &&
       github.event.workflow_run.head_repository.full_name == github.repository &&
-      (contains(github.event.workflow_run.head_commit.message, 'Agent-Fix: yes') ||
+      (github.event.workflow_run.head_commit.author.name == inputs.bot-login ||
+       contains(github.event.workflow_run.head_commit.message, 'Agent-Fix: yes') ||
        contains(github.event.workflow_run.head_commit.message, 'Agent-Requested-Fix: yes'))
     runs-on: ubuntu-latest
     timeout-minutes: 5

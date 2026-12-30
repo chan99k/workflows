@@ -26,7 +26,7 @@ const madeByApp = (c) => c.author?.login === BOT_LOGIN && c.commit?.verification
 if (MODE === 'test-failed') {
   const head = rest(`repos/${REPO}/pulls/${PR}`)
   if (head.state !== 'open' || head.head.sha !== SHA || !madeByApp(rest(`repos/${REPO}/commits/${SHA}`))) process.exit(0)
-  await handOver('자동 수정 커밋에서 테스트가 실패했습니다. 직접 확인해 주세요.')
+  await handOver('bot 이 올린 커밋에서 테스트가 실패했습니다. 직접 확인해 주세요.')
   process.exit(0)
 }
 
