@@ -61,6 +61,7 @@ jobs:
           max-blocked: ${{ inputs.max-blocked }}
           stop-findings: ${{ inputs.stop-findings }}
           reply-title: ${{ github.event.workflow_run.event != 'pull_request' && github.event.workflow_run.display_title || '' }}
+          reply-event: ${{ github.event.workflow_run.event }}
           github-token: ${{ github.token }}
 
   # 모델이 도는 job. 쓰기 토큰이 없다

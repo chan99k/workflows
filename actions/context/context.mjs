@@ -5,7 +5,7 @@ import { recomposedHead } from '../../lib/recompose.mjs'
 import { rebuttalDue, stopped } from '../../lib/replies.mjs'
 import { countBlocked, positiveInt, selectPr } from '../../lib/review.mjs'
 
-const { REPO, SHA, BASE, BOT_LOGIN, REVIEWER_LOGIN, MAX_BLOCKED, STOP_FINDINGS, GITHUB_OUTPUT, REPLY_TITLE, OWNER_LOGIN } = process.env
+const { REPO, SHA, BASE, BOT_LOGIN, REVIEWER_LOGIN, MAX_BLOCKED, STOP_FINDINGS, GITHUB_OUTPUT, REPLY_TITLE, REPLY_EVENT, OWNER_LOGIN } = process.env
 const stopFindings = positiveInt(STOP_FINDINGS, 'stop-findings')
 const maxBlocked = positiveInt(MAX_BLOCKED, 'max-blocked')
 const reviewers = [BOT_LOGIN, REVIEWER_LOGIN]
@@ -15,8 +15,8 @@ const done = (run, mode, number, sha) => {
   process.exit(0)
 }
 
-// Request changes 신호. 답글 신호와 같이 제목의 번호만 받는다
-const changed = /^changes (\d+)$/.exec(REPLY_TITLE ?? '')?.[1]
+// Request changes 신호. 답글 신호와 같이 제목의 번호만 받는다. 제목은 PR 브랜치가 정하므로 이벤트 종류까지 맞아야 한다
+const changed = REPLY_EVENT === 'pull_request_review' ? /^changes (\d+)$/.exec(REPLY_TITLE ?? '')?.[1] : undefined
 if (changed) {
   const target = JSON.parse(gh(['api', `repos/${REPO}/pulls/${changed}`]))
   const ids = pendingReviews({ pr: target, repo: REPO, botLogin: BOT_LOGIN, ownerLogin: OWNER_LOGIN, reviews: ghList(`repos/${REPO}/pulls/${changed}/reviews?per_page=100`), issueComments: ghList(`repos/${REPO}/issues/${changed}/comments?per_page=100`) })
@@ -25,8 +25,8 @@ if (changed) {
 }
 
 // 답글 신호. 신호 workflow 는 PR 브랜치의 파일이라 제목의 번호만 받고, 조건은 모두 API 로 다시 확인한다
-if (REPLY_TITLE) {
-  const number = /^reply (\d+)$/.exec(REPLY_TITLE)?.[1]
+if (REPLY_EVENT && REPLY_EVENT !== 'pull_request') {
+  const number = REPLY_EVENT === 'pull_request_review_comment' ? /^reply (\d+)$/.exec(REPLY_TITLE ?? '')?.[1] : undefined
   if (!number) done(false, 'rebuttal', undefined, '')
   const target = JSON.parse(gh(['api', `repos/${REPO}/pulls/${number}`]))
   const reviews = ghList(`repos/${REPO}/pulls/${number}/reviews`)

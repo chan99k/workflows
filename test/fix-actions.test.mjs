@@ -156,7 +156,7 @@ else out({ state: 'open', draft: true, user: { login: 'bot' }, base: { ref: 'mai
   chmodSync(join(dir, 'gh'), 0o755)
   const run = (OLD) => {
     writeFileSync(join(dir, 'out'), '')
-    execFileSync('node', [script('context/context.mjs')], { env: { ...process.env, PATH: `${dir}:${process.env.PATH}`, OLD, REPLY_TITLE: 'reply 7', OWNER_LOGIN: 'o', REPO: 'o/r', SHA: 'x', BASE: 'main', BOT_LOGIN: 'bot', REVIEWER_LOGIN: 'rv', MAX_BLOCKED: '2', STOP_FINDINGS: '1', GITHUB_OUTPUT: join(dir, 'out') } })
+    execFileSync('node', [script('context/context.mjs')], { env: { ...process.env, PATH: `${dir}:${process.env.PATH}`, OLD, REPLY_TITLE: 'reply 7', REPLY_EVENT: 'pull_request_review_comment', OWNER_LOGIN: 'o', REPO: 'o/r', SHA: 'x', BASE: 'main', BOT_LOGIN: 'bot', REVIEWER_LOGIN: 'rv', MAX_BLOCKED: '2', STOP_FINDINGS: '1', GITHUB_OUTPUT: join(dir, 'out') } })
     return readFileSync(join(dir, 'out'), 'utf8')
   }
   assert.match(run(''), /run=true\nmode=rebuttal\npr=7\nsha=head/)

@@ -9,13 +9,19 @@ import { isFix } from '../lib/fix.mjs'
 import { eligible } from '../lib/recompose.mjs'
 
 const pr = { state: 'open', user: { login: 'bot' }, head: { repo: { full_name: 'o/r' } } }
-const review = (id, login, state, body = 'fix it') => ({ id, user: { login }, state, body })
+const review = (id, login, state, commit = 'h', body = 'fix it') => ({ id, user: { login }, state, commit_id: commit, body })
 const base = { pr, repo: 'o/r', botLogin: 'bot', ownerLogin: 'o', issueComments: [] }
 
 test('소유자의 Request changes 만 대상이고 반영한 리뷰는 뺀다', () => {
   const reviews = [review(1, 'o', 'CHANGES_REQUESTED'), review(2, 'stranger', 'CHANGES_REQUESTED'), review(3, 'o', 'COMMENTED'), review(4, 'o', 'CHANGES_REQUESTED')]
   const issueComments = [{ user: { login: 'bot' }, body: changesMarker(1) }, { user: { login: 'stranger' }, body: changesMarker(4) }]
   assert.deepEqual(pendingReviews({ ...base, reviews, issueComments }), [4])
+})
+
+test('Approve 전의 요청과 지난 커밋에 낸 요청은 다시 반영하지 않는다', () => {
+  const old = review(1, 'o', 'CHANGES_REQUESTED', 'a')
+  assert.deepEqual(pendingReviews({ ...base, reviews: [old, review(2, 'o', 'APPROVED', 'a')] }), [])
+  assert.deepEqual(pendingReviews({ ...base, reviews: [old, review(3, 'o', 'CHANGES_REQUESTED', 'b')] }), [3])
 })
 
 test('fork 의 PR 과 bot 이 열지 않은 PR, 닫힌 PR 은 대상이 아니다', () => {
