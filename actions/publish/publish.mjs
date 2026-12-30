@@ -5,7 +5,7 @@ import { notify, slackText } from '../../lib/notify.mjs'
 import { hideReviews, planOutdated } from '../../lib/outdated.mjs'
 import { resolveThreads } from '../../lib/resolve.mjs'
 import { rebuttalMarker } from '../../lib/replies.mjs'
-import { eligible, recomposedHead, rewritableCommits, rewrite } from '../../lib/recompose.mjs'
+import { eligible, noteSkip, recomposedHead, rewritableCommits, rewrite } from '../../lib/recompose.mjs'
 import { countBlocked, decide, positiveInt, readiedBy, stopNotice } from '../../lib/review.mjs'
 
 const { MODE, REPO, PR, SHA, VERDICT, BOT_LOGIN, REVIEWER_LOGIN, REVIEW_TOKEN, OWNER_LOGIN, MAX_BLOCKED, STOP_FINDINGS, SLACK_WEBHOOK_URL, REVIEW_MINT_FAILED, GITHUB_OUTPUT, AUTOFIX, ANSWER_ALL, AUTO_RESOLVE, HIDE_OUTDATED } = process.env
@@ -39,7 +39,8 @@ const prCommits = () => ghList(`repos/${REPO}/pulls/${PR}/commits?per_page=100`)
 function answerable() {
   return eligible({ pr, repo: REPO, botLogin: BOT_LOGIN, sha: SHA, timeline: ghList(`repos/${REPO}/issues/${PR}/timeline`), commits: prCommits() })
 }
-const rewritable = () => rewritableCommits({ ghList, repo: REPO, botLogin: BOT_LOGIN, pr, sha: SHA })
+const skip = (why) => noteSkip({ rest, ghList, repo: REPO, number: PR, why })
+const rewritable = () => rewritableCommits({ ghList, repo: REPO, botLogin: BOT_LOGIN, pr, sha: SHA, skip })
 // 자동 수정과 재정돈은 레포 변수 AGENT_AUTOFIX_ENABLED=true 일 때만 한다. 리뷰와 ready 전환은 이 값과 무관하다
 const autofix = AUTOFIX === 'true'
 if (!autofix) console.log('::notice::자동 수정과 재정돈은 꺼져 있습니다(AGENT_AUTOFIX_ENABLED 가 true 가 아님)')
@@ -47,6 +48,7 @@ if (!autofix) console.log('::notice::자동 수정과 재정돈은 꺼져 있습
 const hold = autofix && ANSWER_ALL === 'true' && decision.ready && decision.findings > 0 && pr.draft && answerable()
 if (hold) decision = { ...decision, ready: false, requestOwner: false }
 const originals = autofix && decision.ready && pr.commits > 1 ? rewritable() : null
+if (!autofix && decision.ready && pr.commits > 1 && pr.state === 'open' && pr.user.login === BOT_LOGIN) skip('이 레포는 자동 수정이 꺼져 있습니다(AGENT_AUTOFIX_ENABLED)')
 if (originals) {
   try {
     reviewed = rewrite({ rest, repo: REPO, pr, sha: SHA, files, verdict: VERDICT, originals }).head

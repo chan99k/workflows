@@ -1,6 +1,10 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { coAuthors, commitBlock, eligible, entangled, parsePlan, recompose, recomposedHead } from '../lib/recompose.mjs'
+import { execFileSync } from 'node:child_process'
+import { chmodSync, mkdtempSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { coAuthors, commitBlock, eligible, entangled, noteSkip, parsePlan, recompose, recomposedHead, rewritableCommits } from '../lib/recompose.mjs'
 import { decide } from '../lib/review.mjs'
 
 const BOT = 'chan99k-dev[bot]'
@@ -54,56 +58,76 @@ test('계획은 바뀐 파일을 빠짐없이 한 번씩 담아야 한다', () =
   }
 })
 
-// tree 를 내용으로 식별하는 가짜 GitHub
-function fake(headFiles, baseFiles) {
-  const trees = new Map()
-  const save = (map) => {
-    const id = JSON.stringify([...map].sort())
-    trees.set(id, map)
-    return id
-  }
-  const commits = { base: save(new Map(Object.entries(baseFiles))), head: save(new Map(Object.entries(headFiles))) }
+// 실제 git 저장소를 원격으로 두고, API 의 tree 생성은 그 저장소에서 흉내 낸다
+function fixture({ sneaky } = {}) {
+  const dir = mkdtempSync(join(tmpdir(), 'origin-'))
+  const env = { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1', GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@x', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@x' }
+  const git = (args, more = {}) => execFileSync('git', args, { cwd: dir, env: { ...env, ...more.env }, input: more.input, encoding: 'utf8' }).trim()
+  const put = (name, text, mode = 0o644) => (writeFileSync(join(dir, name), text), chmodSync(join(dir, name), mode))
+  const save = () => (git(['add', '-A']), git(['commit', '-q', '-m', 'c']), git(['rev-parse', 'HEAD']))
+  git(['init', '-q'])
+  git(['config', 'uploadpack.allowAnySHA1InWant', 'true'])
+  put('.gitattributes', '* text eol=lf\n')
+  put('a.js', '1\r\n')
+  put('old.js', 'same content\n')
+  put('gone.js', '3\n')
+  const base = save()
+  put('a.js', '9\r\n')
+  rmSync(join(dir, 'gone.js'))
+  renameSync(join(dir, 'old.js'), join(dir, 'new.js'))
+  put('run sh*.sh', 'x\n', 0o755)
+  if (sneaky) put('sneaky.js', '7\n')
+  const head = save()
   const made = []
+  const index = join(dir, '.git', 'api-index')
   const rest = (path, body) => {
-    if (path.includes('/compare/')) return { merge_base_commit: { sha: 'base' } }
-    if (body && path.endsWith('/git/trees')) {
-      const next = new Map(trees.get(body.base_tree))
-      for (const e of body.tree) e.sha === null ? next.delete(e.path) : next.set(e.path, e.sha)
-      return { sha: save(next) }
+    if (path.includes('/compare/')) return { merge_base_commit: { sha: base } }
+    if (path.endsWith('/git/trees')) {
+      const at = { env: { GIT_INDEX_FILE: index } }
+      git(['read-tree', body.base_tree], at)
+      for (const e of body.tree) git(['update-index', '--index-info'], { ...at, input: e.sha === null ? `0 ${'0'.repeat(40)}\t${e.path}\n` : `${e.mode} ${e.sha}\t${e.path}\n` })
+      return { sha: git(['write-tree'], at) }
     }
-    if (body) {
-      made.push(body)
-      commits[`c${made.length}`] = body.tree
-      return { sha: `c${made.length}` }
-    }
-    const commit = /git\/commits\/(\w+)$/.exec(path)
-    if (commit) return { tree: { sha: commits[commit[1]] } }
-    const tree = trees.get(decodeURIComponent(path.split('/git/trees/')[1].split('?')[0]))
-    return { truncated: false, tree: [...tree].map(([p, sha]) => ({ path: p, mode: '100644', type: 'blob', sha })) }
+    made.push(body)
+    return { sha: `c${made.length}` }
   }
-  return { rest, made }
+  return { rest, made, base, head, remote: dir, treeOf: (sha) => git(['rev-parse', `${sha}^{tree}`]) }
 }
-const base = { 'a.js': '1', 'old.js': '2', 'gone.js': '3', 'same.js': '4' }
-const head = { 'a.js': '9', 'new.js': '2', 'same.js': '4' }
-const plan = [{ message: 'feat: a', files: ['a.js'] }, { message: 'refactor: b', files: ['new.js', 'gone.js'] }]
+const plan = [{ message: 'feat: a\n\n# 본문', files: ['a.js', 'run sh*.sh'] }, { message: 'refactor: b', files: ['new.js', 'gone.js'] }]
+const changed = [...files, { filename: 'run sh*.sh' }]
+const run = (api, more = {}) => recompose({ rest: api.rest, repo: 'o/r', base: 'main', sha: api.head, files: changed, commits: plan, remote: api.remote, ...more })
 
-test('계획대로 커밋을 쌓고 작성자를 넘기지 않는다(GitHub 가 bot 서명을 붙인다)', () => {
-  const api = fake(head, base)
-  const out = recompose({ rest: api.rest, repo: 'o/r', base: 'main', sha: 'head', files, commits: plan })
+test('git reset --soft 로 나눈 커밋을 같은 tree 와 메시지로 API 에서 만든다', () => {
+  const api = fixture()
+  const out = run(api)
   assert.equal(out.head, 'c2')
-  assert.deepEqual(api.made.map((c) => [c.message, c.parents]), [['feat: a', ['base']], ['refactor: b', ['c1']]])
+  assert.deepEqual(api.made.map((c) => [c.message, c.parents]), [['feat: a\n\n# 본문', [api.base]], ['refactor: b', ['c1']]])
+  assert.equal(api.made[1].tree, api.treeOf(api.head))
   assert.ok(api.made.every((c) => !('author' in c) && !('committer' in c)))
 })
 
 test('공동 작성자는 새 커밋마다 붙는다', () => {
-  const api = fake(head, base)
-  recompose({ rest: api.rest, repo: 'o/r', base: 'main', sha: 'head', files, commits: plan, trailers: ['Co-authored-by: n <a@x.io>'] })
+  const api = fixture()
+  run(api, { trailers: ['Co-authored-by: n <a@x.io>'] })
   assert.ok(api.made.every((c) => c.message.endsWith('\n\nCo-authored-by: n <a@x.io>')))
 })
 
 test('최종 tree 가 리뷰한 tree 와 다르면 실패한다', () => {
-  const api = fake({ ...head, 'sneaky.js': '7' }, base)
-  assert.throws(() => recompose({ rest: api.rest, repo: 'o/r', base: 'main', sha: 'head', files, commits: plan }), /tree/)
+  const api = fixture({ sneaky: true })
+  assert.throws(() => run(api), /tree/)
+})
+
+test('건너뛴 이유는 bot PR 에만 알리고 같은 댓글은 한 번만 남긴다', () => {
+  const posted = []
+  const note = () => noteSkip({ rest: (path, body) => posted.push(body.body), ghList: () => posted.map((body) => ({ body })), repo: 'o/r', number: 1, why: '이유' })
+  note()
+  note()
+  assert.equal(posted.length, 1)
+  const reasons = []
+  const list = (path) => (path.endsWith('timeline') ? [{ event: 'ready_for_review' }] : [mine, mine])
+  rewritableCommits({ ghList: list, repo: 'o/r', botLogin: BOT, pr, sha: 'aaa', skip: (why) => reasons.push(why) })
+  rewritableCommits({ ghList: list, repo: 'o/r', botLogin: BOT, pr: { ...pr, user: { login: 'someone' } }, sha: 'aaa', skip: (why) => reasons.push(why) })
+  assert.equal(reasons.length, 1)
 })
 
 test('재정돈 표식은 bot 이 쓴 것만 그 head 에 대해 인정한다', () => {
