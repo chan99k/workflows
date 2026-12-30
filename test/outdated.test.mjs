@@ -49,3 +49,9 @@ test('[필수] 는 반려나 미룸 답으로는 끝나지 않는다', () => {
   const issueComments = [{ user: { login: 'bot[bot]' }, body: 'aaaaaaa-2 반려: 이유' }]
   assert.deepEqual(outdated({ ...base, reviews, threads, issueComments }).hide, [])
 })
+
+test('[필수] 스레드의 받음 답은 고친 것이 아니다', () => {
+  const reviews = [review('rv[bot]', body('aaaaaaa', ['aaaaaaa-1', '필수']))]
+  const threads = [thread('aaaaaaa-1', { reply: { login: 'o', __typename: 'User' }, text: '받음: 확인' })]
+  assert.deepEqual(outdated({ ...base, reviews, threads }).hide, [])
+})
