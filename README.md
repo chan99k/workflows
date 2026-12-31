@@ -66,6 +66,8 @@ abcdef0-3 뒤집음
 node --test 'test/*.test.mjs'
 ```
 
+흐름 전체의 상태 전이는 `test/flow.test.mjs`, TLA+ 모델과 모델 검사는 [spec](spec/README.md) 에 있습니다.
+
 ## stacked PR
 
 리뷰는 기본 브랜치에 붙은 맨 아래 PR 만 합니다. 위 PR 은 `test` 만 돌고, 아래가 머지되어 기본 브랜치에 붙으면 리뷰합니다.
