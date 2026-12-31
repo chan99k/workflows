@@ -38,7 +38,7 @@ if (REPLY_EVENT && REPLY_EVENT !== 'pull_request') {
 
   // 다시 리뷰할 답글이 아니면 구현 에이전트가 읽고 답한다
   const waiting = REBUTTAL_ENABLED === 'true' && !halted && target.draft && blockedHead(reviews, reviewers, target.head.sha)
-  const ids = pendingReplies({ pr: target, repo: REPO, botLogin: BOT_LOGIN, ownerLogin: OWNER_LOGIN, reviews, comments, issueComments: ghList(`repos/${REPO}/issues/${number}/comments?per_page=100`), blockedBy: waiting ? reviewers : [] })
+  const ids = pendingReplies({ pr: target, repo: REPO, botLogin: BOT_LOGIN, ownerLogin: OWNER_LOGIN, reviews, comments, issueComments: ghList(`repos/${REPO}/issues/${number}/comments?per_page=100`), blockedBy: waiting ? reviewers : [], reviewers: REBUTTAL_ENABLED === 'true' ? reviewers : [] })
   appendFileSync(GITHUB_OUTPUT, `replies=${ids.join(',')}\n`)
   done(ids.length > 0, 'changes', ids.length > 0 ? number : undefined, target.head.sha)
 }

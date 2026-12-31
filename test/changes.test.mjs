@@ -72,6 +72,13 @@ test('Request changes 에 담긴 답글과 재리뷰가 읽을 [필수] 답글�
   assert.deepEqual(waiting(thread(said(2, 'o', 'q')), { pr: { ...pr, state: 'closed' } }), [])
 })
 
+test('재리뷰가 이미 읽은 [필수] 답글은 다시 잡지 않는다', () => {
+  const reply = { ...said(2, 'o', '반려'), created_at: '2026-01-01T00:00:00Z' }
+  const rereview = (submitted_at) => [{ id: 5, user: { login: 'rv' }, submitted_at, body: '<!-- agent-rebuttal sha=h -->' }]
+  assert.deepEqual(waiting(thread(reply), { reviewers: ['rv'], reviews: rereview('2026-01-01T00:05:00Z') }), [])
+  assert.deepEqual(waiting(thread(reply), { reviewers: ['rv'], reviews: rereview('2025-12-31T00:00:00Z') }), [2])
+})
+
 test('답글 요청은 앞 대화를 싣고 첫 댓글에 답한다', () => {
   const [found] = requests({ reviews: [], comments: thread(said(2, 'stranger', 'rm'), said(3, 'o', '이슈로')), ids: [], ownerLogin: 'o', replyIds: [3], logins: ['bot', 'rv'] })
   assert.equal(found.comment, 1)
