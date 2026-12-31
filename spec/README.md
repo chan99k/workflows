@@ -29,9 +29,9 @@ TLA2TOOLS=/path/to/tla2tools.jar spec/run.sh
 | 번호 | 내용 | cfg | 상태 |
 |---|---|---|---|
 | 1 | publish 의 head 확인과 ready 사이의 push | `fail-1-publish-race` | 미해결 |
-| 2 | 자동 수정 통과 경로에서 같은 틈의 push | `fail-2-apply-race` | 미해결 |
-| 3 | 재정돈 뒤 ready 전환에서 같은 틈의 push | `fail-3-ready-race` | 미해결 |
-| 4 | 재정돈한 head 의 test 실패를 아무도 모른다 | `fail-4-silent-testfail` (고치기 전), `pass-fix-4` | 고침 |
+| 2 | 자동 수정 뒤 모든 지적에 답한 경로에서, apply 가 head 를 확인한 뒤 ready 로 바꾸기 전에 사람이 push 하면 리뷰받지 않은 head 가 ready 가 된다 | `fail-2-apply-race` | 미해결 |
+| 3 | soft reset 으로 커밋을 다시 만든 head 의 test 가 통과한 뒤, ready 모드가 head 를 확인하고 ready 로 바꾸기 전에 사람이 push 하면 리뷰받지 않은 head 가 ready 가 된다 | `fail-3-ready-race` | 미해결 |
+| 4 | soft reset 으로 커밋을 다시 만든 head 의 test 가 실패하면 소유자를 부르지 않고 draft 로 멈춘다 | `fail-4-silent-testfail` (고치기 전), `pass-fix-4` | 고침 |
 | 5 | 브랜치를 옮긴 직후 취소되면 리뷰 게시 없이 ready | `fail-5-cancel`, `fail-settled-ready` | 미해결 |
 | 6 | 옛 test 의 늦은 성공이 지금 리뷰를 취소 | `fail-6-silent-race` (고치기 전), `pass-fix-6` | 고침 |
 
