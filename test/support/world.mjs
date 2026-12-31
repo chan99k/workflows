@@ -44,7 +44,7 @@ export function world(vars = {}) {
     return Object.fromEntries(readFileSync(output, 'utf8').split('\n').filter(Boolean).map((line) => [line.slice(0, line.indexOf('=')), line.slice(line.indexOf('=') + 1)]))
   }
 
-  const context = (sha = head(), { event = 'pull_request', title = '' } = {}) => step('context/context.mjs', { SHA: sha, REPLY_EVENT: event, REPLY_TITLE: title })
+  const context = (sha = head(), { event = 'pull_request', title = '' } = {}) => step('context/context.mjs', { SHA: sha, REPLY_EVENT: event, REPLY_TITLE: title, REBUTTAL_ENABLED: vars.rebuttal ?? '', THREAD_REPLY_ENABLED: vars.threadReply ?? '' })
 
   const publish = (ctx, findings = []) => {
     const files = git(['diff', '--name-only', `refs/heads/main...${ctx.sha}`]).split('\n').filter(Boolean)
