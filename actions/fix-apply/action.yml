@@ -10,6 +10,7 @@ inputs:
   sha: { required: true }
   verdict: { required: false, default: '' }
   reviews: { required: false, default: '' }
+  replies: { required: false, default: '' }
   report: { required: false, default: '' }
   changes: { required: false, default: '' }
   bot-login: { required: true }
@@ -35,6 +36,7 @@ runs:
         SHA: ${{ inputs.sha }}
         VERDICT: ${{ inputs.verdict }}
         REVIEWS: ${{ inputs.reviews }}
+        REPLIES: ${{ inputs.replies }}
         REPORT: ${{ inputs.report }}
         CHANGES: ${{ inputs.changes }}
         BOT_LOGIN: ${{ inputs.bot-login }}

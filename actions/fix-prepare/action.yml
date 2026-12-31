@@ -3,6 +3,9 @@ description: 고칠 지적과 작업 폴더를 준비한다
 inputs:
   verdict: { required: false, default: '' }
   reviews: { required: false, default: '' }
+  replies: { required: false, default: '' }
+  bot-login: { required: false, default: '' }
+  reviewer-login: { required: false, default: '' }
   pr: { required: false, default: '' }
   github-token: { required: false, default: '' }
   sha: { required: true }
@@ -20,6 +23,9 @@ runs:
       env:
         VERDICT: ${{ inputs.verdict }}
         REVIEWS: ${{ inputs.reviews }}
+        REPLIES: ${{ inputs.replies }}
+        BOT_LOGIN: ${{ inputs.bot-login }}
+        REVIEWER_LOGIN: ${{ inputs.reviewer-login }}
         PR: ${{ inputs.pr }}
         REPO: ${{ github.repository }}
         OWNER_LOGIN: ${{ github.repository_owner }}

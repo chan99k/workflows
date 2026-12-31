@@ -99,7 +99,7 @@ node --test 'test/*.test.mjs'
 
 PR 에 Request changes 를 제출하면 구현 에이전트가 리뷰 본문과 줄 댓글을 읽어 커밋을 더하고, 요청마다 답합니다. 그 커밋은 test 와 자동 리뷰를 다시 거치고, 리뷰 요청이 다시 옵니다. 켜려면 레포 변수 `AGENT_CHANGES_ENABLED=true` 와 `agent-reply.yml`(`examples/agent-reply.yml`)을 두고, 호출 파일의 `workflows` 에 `agent-reply` 를 더합니다(기본 꺼짐).
 
-- 저장소 소유자가 낸 리뷰만 읽습니다. 대상은 같은 레포의 열린 bot PR 입니다. Comment 나 Approve 리뷰에는 반응하지 않습니다
+- 저장소 소유자가 낸 리뷰만 읽습니다. 대상은 같은 레포의 열린 bot PR 입니다. Comment 나 Approve 리뷰의 본문에는 반응하지 않습니다
 - ready 였던 PR 도 반영합니다. 커밋을 더할 뿐 다시 쓰지 않습니다. Request changes 를 받은 PR 은 커밋 재정돈과 지적 자동 수정 대상에서 빠집니다
 - 위에 쌓인 PR 이 있어도 반영하고, 그 PR 번호를 댓글에 남깁니다
 - 구현 에이전트는 명령 실행과 네트워크가 없어 화면 캡처나 실행 결과가 필요한 요청은 이유를 답합니다. `.github`, `.claude`, `CLAUDE.md`, `.mcp.json` 과 PR 본문은 고치지 않습니다
@@ -112,6 +112,17 @@ PR 에 Request changes 를 제출하면 구현 에이전트가 리뷰 본문과 
 - `pull_request_review` workflow 는 PR 의 merge commit 에 있는 파일로 돕니다. 그래서 신호는 비밀값 없이 끝내고, 비밀값을 쓰는 일은 기본 브랜치의 `agent-review` 가 합니다
 - 비공개 레포도 이 공개 레포의 workflow 를 부를 수 있습니다. 반대로 공개 레포는 비공개 레포의 재사용 workflow 를 부를 수 없습니다
 - 비공개 레포의 실행 시간은 Actions 사용량에 포함됩니다
+
+## 스레드 답글에 답하기
+
+줄 댓글 스레드에 소유자가 답글을 달면, 리뷰를 내지 않아도 구현 에이전트가 그 스레드에 답하고 고칠 것이 있으면 커밋을 더합니다. 켜려면 레포 변수 `AGENT_THREAD_REPLY_ENABLED=true` 와 `agent-reply.yml`(`examples/agent-reply.yml`)을 두고, 호출 파일의 `workflows` 에 `agent-reply` 를 더합니다(기본 꺼짐).
+
+- 대상은 같은 레포의 열린 bot PR 입니다. ready PR 도 포함합니다
+- 소유자의 답글만 지시로 읽습니다. Claude Code 꼬리말이 있는 답글은 읽지 않아 에이전트끼리 주고받지 않습니다
+- 아직 답하지 않은 답글을 한 번에 모두 처리합니다. 켜기 전에 단 답글도 다음 답글이 올 때 함께 처리합니다
+- 이슈로 남겨 달라고 하면 PR 의 후속 이슈에 스레드 링크를 기록합니다(App 의 Issues 쓰기 권한 필요)
+- 막힌 draft PR 의 `[필수]` 스레드 답글은 아래 답글 재리뷰가 읽습니다(그 기능이 켜져 있을 때)
+- 새 줄 댓글(답글이 아닌 것)과 PR 대화 댓글에는 반응하지 않습니다
 
 ## 반려 답글로 다시 리뷰
 

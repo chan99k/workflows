@@ -168,7 +168,7 @@ else out({ state: 'open', draft: true, user: { login: 'bot' }, base: { ref: 'mai
   chmodSync(join(dir, 'gh'), 0o755)
   const run = (OLD) => {
     writeFileSync(join(dir, 'out'), '')
-    execFileSync('node', [script('context/context.mjs')], { env: { ...process.env, PATH: `${dir}:${process.env.PATH}`, OLD, REPLY_TITLE: 'reply 7', REPLY_EVENT: 'pull_request_review_comment', OWNER_LOGIN: 'o', REPO: 'o/r', SHA: 'x', BASE: 'main', BOT_LOGIN: 'bot', REVIEWER_LOGIN: 'rv', MAX_BLOCKED: '2', STOP_FINDINGS: '1', GITHUB_OUTPUT: join(dir, 'out') } })
+    execFileSync('node', [script('context/context.mjs')], { env: { ...process.env, PATH: `${dir}:${process.env.PATH}`, OLD, REBUTTAL_ENABLED: 'true', REPLY_TITLE: 'reply 7', REPLY_EVENT: 'pull_request_review_comment', OWNER_LOGIN: 'o', REPO: 'o/r', SHA: 'x', BASE: 'main', BOT_LOGIN: 'bot', REVIEWER_LOGIN: 'rv', MAX_BLOCKED: '2', STOP_FINDINGS: '1', GITHUB_OUTPUT: join(dir, 'out') } })
     return readFileSync(join(dir, 'out'), 'utf8')
   }
   assert.match(run(''), /run=true\nmode=rebuttal\npr=7\nsha=head/)
@@ -193,6 +193,30 @@ else out({ state: 'open', draft: false, user: { login: 'bot' }, base: { ref: 'ma
   }
   assert.match(run('pull_request_review'), /reviews=3\nrun=true\nmode=changes\npr=7\nsha=head/)
   assert.match(run('pull_request_review_comment'), /run=false/)
+})
+
+test('스레드 답글 신호: 켜져 있으면 답하지 않은 소유자 답글을 changes 로 넘긴다', () => {
+  const dir = temp()
+  writeFileSync(join(dir, 'gh'), `#!/usr/bin/env node
+const a = process.argv.slice(2)
+const line = a.join(' ')
+const out = (v) => console.log(JSON.stringify(a.includes('--slurp') ? [v] : v))
+const root = { id: 1, user: { login: 'o' }, body: 'q' }
+const answer = { id: 3, in_reply_to_id: 1, user: { login: 'bot' }, body: 'a <!-- agent-changes comment=2 -->' }
+if (/reviews/.test(line)) out([])
+else if (/issues/.test(line)) out([])
+else if (/comments/.test(line)) out([root, { id: 2, in_reply_to_id: 1, user: { login: 'o' }, body: 'r' }, ...(process.env.ANSWERED ? [answer] : [])])
+else out({ state: 'open', draft: false, user: { login: 'bot' }, base: { ref: 'main' }, head: { sha: 'head', repo: { full_name: 'o/r' } } })
+`)
+  chmodSync(join(dir, 'gh'), 0o755)
+  const run = (env) => {
+    writeFileSync(join(dir, 'out'), '')
+    execFileSync('node', [script('context/context.mjs')], { env: { ...process.env, PATH: `${dir}:${process.env.PATH}`, REPLY_TITLE: 'reply 7', REPLY_EVENT: 'pull_request_review_comment', OWNER_LOGIN: 'o', REPO: 'o/r', SHA: 'x', BASE: 'main', BOT_LOGIN: 'bot', REVIEWER_LOGIN: 'rv', MAX_BLOCKED: '2', STOP_FINDINGS: '1', GITHUB_OUTPUT: join(dir, 'out'), THREAD_REPLY_ENABLED: 'true', ...env } })
+    return readFileSync(join(dir, 'out'), 'utf8')
+  }
+  assert.match(run({}), /replies=2\nrun=true\nmode=changes\npr=7\nsha=head/)
+  assert.match(run({ ANSWERED: '1' }), /run=false/)
+  assert.match(run({ THREAD_REPLY_ENABLED: '' }), /run=false\nmode=rebuttal/)
 })
 
 test('모든 지적에 답하기: 미룬 것은 이슈에 적고 ready, [필수] 미룸과 이슈 실패는 draft', () => {

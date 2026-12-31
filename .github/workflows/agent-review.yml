@@ -41,7 +41,7 @@ jobs:
       vars.AGENT_REVIEW_ENABLED == 'true' &&
       github.event.workflow_run.conclusion == 'success' &&
       (github.event.workflow_run.event == 'pull_request' ||
-       (github.event.workflow_run.event == 'pull_request_review_comment' && vars.AGENT_REBUTTAL_ENABLED == 'true') ||
+       (github.event.workflow_run.event == 'pull_request_review_comment' && (vars.AGENT_REBUTTAL_ENABLED == 'true' || vars.AGENT_THREAD_REPLY_ENABLED == 'true')) ||
        (github.event.workflow_run.event == 'pull_request_review' && vars.AGENT_CHANGES_ENABLED == 'true'))
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -51,6 +51,7 @@ jobs:
       mode: ${{ steps.find.outputs.mode }}
       sha: ${{ steps.find.outputs.sha }}
       reviews: ${{ steps.find.outputs.reviews }}
+      replies: ${{ steps.find.outputs.replies }}
     steps:
       - id: find
         uses: $/actions/context
@@ -62,6 +63,8 @@ jobs:
           stop-findings: ${{ inputs.stop-findings }}
           reply-title: ${{ github.event.workflow_run.event != 'pull_request' && github.event.workflow_run.display_title || '' }}
           reply-event: ${{ github.event.workflow_run.event }}
+          rebuttal: ${{ vars.AGENT_REBUTTAL_ENABLED }}
+          thread-reply: ${{ vars.AGENT_THREAD_REPLY_ENABLED }}
           github-token: ${{ github.token }}
 
   # 모델이 도는 job. 쓰기 토큰이 없다
@@ -157,7 +160,7 @@ jobs:
           stop-findings: ${{ inputs.stop-findings }}
 
   # 구현 에이전트. 리뷰와 마찬가지로 쓰기 토큰이 없고, pr-head 아래 파일만 고친다.
-  # 리뷰가 막혔을 때와 소유자가 Request changes 를 냈을 때(mode=changes) 돈다
+  # 리뷰가 막혔을 때와 소유자가 Request changes 나 스레드 답글을 남겼을 때(mode=changes) 돈다
   fix:
     needs: [context, review, publish]
     if: ${{ !cancelled() && (needs.publish.outputs.fix == 'true' || (needs.context.outputs.mode == 'changes' && needs.context.outputs.run == 'true')) }}
@@ -186,6 +189,9 @@ jobs:
           edits: ${{ needs.publish.outputs.edits }}
           round: ${{ needs.publish.outputs.round }}
           reviews: ${{ needs.context.outputs.reviews }}
+          replies: ${{ needs.context.outputs.replies }}
+          bot-login: ${{ inputs.bot-login }}
+          reviewer-login: ${{ inputs.reviewer-login }}
           pr: ${{ needs.context.outputs.pr }}
           github-token: ${{ github.token }}
       - id: model
@@ -227,6 +233,7 @@ jobs:
           slack-webhook-url: ${{ secrets.SLACK_WEBHOOK_URL }}
           mode: ${{ needs.context.outputs.mode == 'changes' && 'changes' || 'apply' }}
           reviews: ${{ needs.context.outputs.reviews }}
+          replies: ${{ needs.context.outputs.replies }}
           pr: ${{ needs.context.outputs.pr }}
           sha: ${{ needs.context.outputs.sha }}
           verdict: ${{ needs.review.outputs.verdict }}
