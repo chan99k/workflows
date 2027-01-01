@@ -226,3 +226,8 @@ test('막힌 판정은 남은 [필수] 의 위치를 모두 돌려준다', () =>
   const verdict = JSON.stringify({ summary: 's', findings: [finding('필수', 'a.mjs', 2), finding('적극', 'b.mjs', 3), finding('필수', 'c.mjs', 4)], commits: [] })
   assert.deepEqual(decide({ verdict, reviewedSha: 'x', headSha: 'x', files: [], priorBlocked: 0, rebuttal: true }).remaining, ['`a.mjs:2`', '`c.mjs:4`'])
 })
+
+import { md } from '../lib/review.mjs'
+test('코드 밖의 물결표만 escape 한다', () => {
+  assert.equal(md('2~4번 `a~b` 1\\~3\n~~~\nx~y\n~~~'), '2\\~4번 `a~b` 1\\~3\n~~~\nx~y\n~~~')
+})

@@ -1,11 +1,11 @@
 import { appendFileSync } from 'node:fs'
-import { pendingReviews } from '../../lib/changes.mjs'
+import { pendingReplies, pendingReviews } from '../../lib/changes.mjs'
 import { gh, ghList } from '../../lib/gh.mjs'
 import { recomposedHead } from '../../lib/recompose.mjs'
-import { rebuttalDue, stopped } from '../../lib/replies.mjs'
+import { blockedHead, rebuttalDue, stopped } from '../../lib/replies.mjs'
 import { countBlocked, positiveInt, selectPr } from '../../lib/review.mjs'
 
-const { REPO, SHA, BASE, BOT_LOGIN, REVIEWER_LOGIN, MAX_BLOCKED, STOP_FINDINGS, GITHUB_OUTPUT, REPLY_TITLE, REPLY_EVENT, OWNER_LOGIN } = process.env
+const { REPO, SHA, BASE, BOT_LOGIN, REVIEWER_LOGIN, MAX_BLOCKED, STOP_FINDINGS, GITHUB_OUTPUT, REPLY_TITLE, REPLY_EVENT, OWNER_LOGIN, REBUTTAL_ENABLED, THREAD_REPLY_ENABLED } = process.env
 const stopFindings = positiveInt(STOP_FINDINGS, 'stop-findings')
 const maxBlocked = positiveInt(MAX_BLOCKED, 'max-blocked')
 const reviewers = [BOT_LOGIN, REVIEWER_LOGIN]
@@ -29,10 +29,18 @@ if (REPLY_EVENT && REPLY_EVENT !== 'pull_request') {
   const number = REPLY_EVENT === 'pull_request_review_comment' ? /^reply (\d+)$/.exec(REPLY_TITLE ?? '')?.[1] : undefined
   if (!number) done(false, 'rebuttal', undefined, '')
   const target = JSON.parse(gh(['api', `repos/${REPO}/pulls/${number}`]))
-  const reviews = ghList(`repos/${REPO}/pulls/${number}/reviews`)
-  // 중단 규칙에 이미 걸린 PR 은 답글로도 다시 돌지 않는다
-  const due = countBlocked(reviews, reviewers, stopFindings) < maxBlocked && rebuttalDue({ pr: target, repo: REPO, base: BASE, botLogin: BOT_LOGIN, ownerLogin: OWNER_LOGIN, reviewers, reviews, comments: ghList(`repos/${REPO}/pulls/${number}/comments?per_page=100`) })
-  done(due, 'rebuttal', due ? number : undefined, target.head.sha)
+  const reviews = ghList(`repos/${REPO}/pulls/${number}/reviews?per_page=100`)
+  const comments = ghList(`repos/${REPO}/pulls/${number}/comments?per_page=100`)
+  // 중단 규칙에 이미 걸린 PR 은 답글로도 다시 리뷰하지 않는다
+  const halted = countBlocked(reviews, reviewers, stopFindings) >= maxBlocked || stopped(reviews, reviewers)
+  const due = REBUTTAL_ENABLED === 'true' && !halted && rebuttalDue({ pr: target, repo: REPO, base: BASE, botLogin: BOT_LOGIN, ownerLogin: OWNER_LOGIN, reviewers, reviews, comments })
+  if (due || THREAD_REPLY_ENABLED !== 'true') done(due, 'rebuttal', due ? number : undefined, target.head.sha)
+
+  // 다시 리뷰할 답글이 아니면 구현 에이전트가 읽고 답한다
+  const waiting = REBUTTAL_ENABLED === 'true' && !halted && target.draft && blockedHead(reviews, reviewers, target.head.sha)
+  const ids = pendingReplies({ pr: target, repo: REPO, botLogin: BOT_LOGIN, ownerLogin: OWNER_LOGIN, reviews, comments, issueComments: ghList(`repos/${REPO}/issues/${number}/comments?per_page=100`), blockedBy: waiting ? reviewers : [], reviewers: REBUTTAL_ENABLED === 'true' ? reviewers : [] })
+  appendFileSync(GITHUB_OUTPUT, `replies=${ids.join(',')}\n`)
+  done(ids.length > 0, 'changes', ids.length > 0 ? number : undefined, target.head.sha)
 }
 
 // PR 번호는 PR 이 올린 artifact 를 믿지 않고 head SHA 로 API 에서 찾는다
