@@ -2,6 +2,7 @@ import { appendFileSync } from 'node:fs'
 import { fixesLeft, shouldFix } from '../../lib/fix.mjs'
 import { gh, ghList } from '../../lib/gh.mjs'
 import { notify, slackText } from '../../lib/notify.mjs'
+import { markReady } from '../../lib/ready.mjs'
 import { hideReviews, planOutdated } from '../../lib/outdated.mjs'
 import { resolveThreads } from '../../lib/resolve.mjs'
 import { rebuttalMarker } from '../../lib/replies.mjs'
@@ -12,6 +13,7 @@ const { MODE, REPO, PR, SHA, VERDICT, BOT_LOGIN, REVIEWER_LOGIN, REVIEW_TOKEN, O
 const alert = (message) => notify(SLACK_WEBHOOK_URL, slackText({ repo: REPO, pr: PR, message }))
 // 리뷰 App 을 쓰기 전의 리뷰와 토큰이 없어 대신 게시한 리뷰도 회차에 센다
 const reviewers = [BOT_LOGIN, REVIEWER_LOGIN]
+const ready = () => ({ repo: REPO, pr: PR, owner: OWNER_LOGIN, slack: SLACK_WEBHOOK_URL })
 const view = () => JSON.parse(gh(['api', `repos/${REPO}/pulls/${PR}`]))
 
 const rest = (path, body, method) => JSON.parse(body ? gh(['api', ...(method ? ['-X', method] : []), path, '--input', '-'], JSON.stringify(body)) : gh(['api', path]))
@@ -23,7 +25,7 @@ if (MODE === 'ready') {
   const marked = recomposedHead(ghList(`repos/${REPO}/issues/${PR}/comments`), BOT_LOGIN, SHA)
   if (marked && pr.state === 'open' && pr.draft && pr.head.sha === SHA) {
     gh(['pr', 'edit', PR, '--repo', REPO, '--add-reviewer', OWNER_LOGIN])
-    gh(['pr', 'ready', PR, '--repo', REPO])
+    await markReady({ ...ready(), sha: SHA })
   }
   process.exit(0)
 }
@@ -98,7 +100,7 @@ if (AUTO_RESOLVE === 'true' && !['blocked', 'error'].includes(decision.result) &
 if (view().head.sha !== reviewed) process.exit(0)
 // ready 전환이 실패해도 리뷰 요청은 남아야 하므로 요청을 먼저 한다
 if (decision.requestOwner) gh(['pr', 'edit', PR, '--repo', REPO, '--add-reviewer', OWNER_LOGIN])
-if (decision.ready && pr.draft) gh(['pr', 'ready', PR, '--repo', REPO])
+if (decision.ready && pr.draft) await markReady({ ...ready(), sha: reviewed })
 if (!decision.ready && !pr.draft && !readiedBy(ghList(`repos/${REPO}/issues/${PR}/timeline`), OWNER_LOGIN)) gh(['pr', 'ready', PR, '--undo', '--repo', REPO])
 
 // [필수]로 막혔고 중단이 아니면 구현 에이전트에게 넘긴다. 대상은 재정돈과 같다(사람이 본 적 없는 봇 PR). 커밋을 더할 뿐이라 겹침은 보지 않는다

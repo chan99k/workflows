@@ -3,6 +3,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { commitMessage, fixesLeft, parseReport, problem, pushFix, recordDeferred, targets } from '../../lib/fix.mjs'
 import { gh, ghList } from '../../lib/gh.mjs'
 import { notify, slackText } from '../../lib/notify.mjs'
+import { markReady } from '../../lib/ready.mjs'
 import { eligible, noteSkip, rewritableCommits, rewrite } from '../../lib/recompose.mjs'
 import { deferredReply, fixedReply, rejectedReply, resolveThreads } from '../../lib/resolve.mjs'
 import { at, positiveInt, quiet } from '../../lib/review.mjs'
@@ -113,4 +114,4 @@ if (originals) {
   }
 }
 gh(['pr', 'edit', PR, '--repo', REPO, '--add-reviewer', OWNER_LOGIN])
-gh(['pr', 'ready', PR, '--repo', REPO])
+await markReady({ repo: REPO, pr: PR, sha: SHA, owner: OWNER_LOGIN, slack: SLACK_WEBHOOK_URL })
