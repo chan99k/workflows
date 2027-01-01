@@ -1,13 +1,18 @@
 name: test
-on: pull_request
+on:
+  pull_request:
+    # edited: 아래 PR 이 머지돼 base 가 main 으로 바뀌면 다시 돌려 리뷰를 건다
+    types: [opened, synchronize, reopened, edited]
 permissions:
   contents: read
 # 새 push 가 오면 옛 test 를 취소한다. 옛 test 가 늦게 성공하면 지금 head 의 리뷰를 취소한다(agent-review 의 concurrency)
+# 제목, 설명만 고친 실행은 다른 group 이라 도는 test 를 끊지 않는다
 concurrency:
-  group: test-${{ github.ref }}
+  group: test-${{ github.ref }}${{ github.event.action == 'edited' && !github.event.changes.base && '-edit' || '' }}
   cancel-in-progress: true
 jobs:
   test:
+    if: github.event.action != 'edited' || github.event.changes.base
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

@@ -210,5 +210,6 @@ test('알려진 결함 5: 브랜치를 옮긴 직후 실행이 취소되면 새 
 // 늦게 끝난 옛 test 의 신호는 지금 head 의 리뷰를 취소한다(같은 concurrency group). 옛 test 를 취소해 신호가 생기지 않게 한다
 test('test workflow 는 새 push 가 오면 옛 실행을 취소한다', () => {
   const yml = readFileSync(new URL('../.github/workflows/test.yml', import.meta.url), 'utf8')
-  assert.match(yml, /concurrency:\n\s+group: test-\$\{\{ github\.ref \}\}\n\s+cancel-in-progress: true/)
+  // group 뒤의 접미사는 제목, 설명 수정 실행을 가르는 것이라 test-trigger.test.mjs 가 본다
+  assert.match(yml, /concurrency:\n\s+group: test-\$\{\{ github\.ref \}\}.*\n\s+cancel-in-progress: true/)
 })
