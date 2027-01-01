@@ -5,7 +5,8 @@ on:
     types: [opened, synchronize, reopened, edited]
 permissions:
   contents: read
-# 새 push 가 오면 옛 test 를 취소한다. 제목, 설명만 고친 실행은 다른 group 이라 도는 test 를 끊지 않는다
+# 새 push 가 오면 옛 test 를 취소한다. 옛 test 가 늦게 성공하면 지금 head 의 리뷰를 취소한다(agent-review 의 concurrency)
+# 제목, 설명만 고친 실행은 다른 group 이라 도는 test 를 끊지 않는다
 concurrency:
   group: test-${{ github.ref }}${{ github.event.action == 'edited' && !github.event.changes.base && '-edit' || '' }}
   cancel-in-progress: true

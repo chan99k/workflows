@@ -31,9 +31,13 @@ TLA2TOOLS=/path/to/tla2tools.jar spec/run.sh
 | 1 | publish 의 head 확인과 ready 사이의 push | `fail-1-publish-race` | 미해결 |
 | 2 | 자동 수정 뒤 모든 지적에 답한 경로에서, apply 가 head 를 확인한 뒤 ready 로 바꾸기 전에 사람이 push 하면 리뷰받지 않은 head 가 ready 가 된다 | `fail-2-apply-race` | 미해결 |
 | 3 | soft reset 으로 커밋을 다시 만든 head 의 test 가 통과한 뒤, ready 모드가 head 를 확인하고 ready 로 바꾸기 전에 사람이 push 하면 리뷰받지 않은 head 가 ready 가 된다 | `fail-3-ready-race` | 미해결 |
-| 4 | soft reset 으로 커밋을 다시 만든 head 의 test 가 실패하면 소유자를 부르지 않고 draft 로 멈춘다 | `fail-4-silent-testfail` | 미해결 |
+| 4 | soft reset 으로 커밋을 다시 만든 head 의 test 가 실패하면 소유자를 부르지 않고 draft 로 멈춘다 | `fail-4-silent-testfail` (고치기 전), `pass-fix-4` | 고침 |
 | 5 | 브랜치를 옮긴 직후 취소되면 리뷰 게시 없이 ready | `fail-5-cancel`, `fail-settled-ready` | 미해결 |
-| 6 | 옛 test 의 늦은 성공이 지금 리뷰를 취소 | `fail-6-silent-race` | 미해결 |
+| 6 | 옛 test 의 늦은 성공이 지금 리뷰를 취소 | `fail-6-silent-race` (고치기 전), `pass-fix-6` | 고침 |
+
+`NotifyBotHead`, `CancelOldTest` 가 4, 6 의 수정입니다. `fail-4`, `fail-6` 은 두 값을 끈 고치기 전 동작이고, 나머지 cfg 는 켠 지금 동작입니다. `pass-fix-6` 은 다른 경로(결함 1 계열, 소유자의 개입)를 빼려고 반려 답글, Request changes, 소유자 ready 를 끕니다. 켜면 답글 재리뷰가 새 push 와 겹쳐 게시해 통과 리뷰만 있는 draft 로 남는 반례가 나옵니다(결함 1 의 다른 결과).
+
+6 을 `agent-review` 의 group 에 head sha 를 더하는 방법으로 고치면, 새 push 가 옛 게시 실행을 취소하지 못해 옛 실행의 ready 가 지금 head 에 적용되는 반례가 나와 사용하지 않았습니다.
 
 ## 모델과 코드, 테스트
 
