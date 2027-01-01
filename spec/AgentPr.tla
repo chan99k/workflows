@@ -13,7 +13,8 @@ CONSTANTS
   TestMayFail,  \* test 가 실패할 수 있다
   OwnerMayReady,
   NotifyBotHead,  \* fix-failed 가 bot 이 올린 head 의 test 실패를 모두 알린다
-  CancelOldTest   \* 새 head 가 생기면 도는 옛 test 를 취소한다(test workflow 의 concurrency)
+  CancelOldTest,  \* 새 head 가 생기면 도는 옛 test 를 취소한다(test workflow 의 concurrency)
+  RecheckReady    \* 봇이 ready 로 바꾼 직후 head 를 다시 본다
 
 VARIABLES
   head,       \* 브랜치 끝 [id, tree, by]
@@ -242,7 +243,8 @@ PublishApply(g) ==
      /\ IF ready /\ draft THEN draft' = FALSE /\ readyBy' = "bot" /\ seen' = TRUE
         ELSE IF ~ready /\ ~draft /\ readyBy # "owner" THEN draft' = TRUE /\ readyBy' = "undone" /\ seen' = TRUE
         ELSE UNCHANGED prState
-     /\ IF r.kind \in {"pass", "blocked"} THEN Goto(g, "fix") ELSE Finish(g)
+     /\ IF RecheckReady /\ ready /\ draft THEN Goto(g, "recheck")
+        ELSE IF r.kind \in {"pass", "blocked"} THEN Goto(g, "fix") ELSE Finish(g)
   /\ UNCHANGED <<branch, fixes, record, budget, failed, rcPending>>
 
 \* fix, apply job. 모델이 고치거나, 반려(미룸 포함)하거나, 실패한다
@@ -296,7 +298,7 @@ PassReady(g) ==
         /\ draft' = FALSE /\ readyBy' = "bot" /\ seen' = TRUE
         /\ asked' = asked \cup {run[g].sha}
         /\ UNCHANGED <<branch, markers, fixes>>
-  /\ Finish(g)
+  /\ IF RecheckReady /\ draft /\ ~draft' THEN Goto(g, "recheck") ELSE Finish(g)
   /\ UNCHANGED <<reviews, answered, budget, failed, rcPending, last, issue, resolved>>
 
 \* mode=ready: 재정돈한 head 의 test 성공
@@ -309,7 +311,24 @@ ReadyGo ==
   /\ At("pr", "readyGo")
   /\ draft' = FALSE /\ readyBy' = "bot" /\ seen' = TRUE
   /\ asked' = asked \cup {run["pr"].sha}
-  /\ Finish("pr")
+  /\ IF RecheckReady THEN Goto("pr", "recheck") ELSE Finish("pr")
+  /\ UNCHANGED <<branch, fixes, record, budget, failed, rcPending>>
+
+\* ready 직후의 head 재확인. 읽기와 쓰기는 다른 걸음이다
+Recheck(g) ==
+  /\ At(g, "recheck")
+  /\ IF head.id # run[g].sha THEN Goto(g, "undo")
+     ELSE IF run[g].kind \in {"pass", "blocked"} THEN Goto(g, "fix") ELSE Finish(g)
+  /\ UNCHANGED <<branch, fixes, prState, record, budget, asked, failed, rcPending>>
+
+\* head 가 움직였으면 누가 이미 draft 로 되돌렸어도 소유자를 부른다. 상태는 봇이 ready 로 둔 때만 되돌린다
+Undo(g) ==
+  /\ At(g, "undo")
+  /\ asked' = asked \cup {head.id}
+  /\ IF ~draft /\ readyBy = "bot"
+     THEN draft' = TRUE /\ readyBy' = "undone" /\ seen' = TRUE
+     ELSE UNCHANGED prState
+  /\ Finish(g)
   /\ UNCHANGED <<branch, fixes, record, budget, failed, rcPending>>
 
 \* Request changes 반영: context 와 fix, apply 를 한 걸음씩
@@ -337,7 +356,7 @@ Bot ==
   \/ ContextPr \/ ContextReply \/ ContextChanges \/ ApplyChanges \/ ReadyRead \/ ReadyGo
   \/ \E g \in {"pr", "reply"} :
        Model(g) \/ PublishDecide(g) \/ PublishPost(g) \/ PublishCheck(g) \/ PublishApply(g)
-       \/ Fix(g) \/ Signal(g) \/ PassRead(g) \/ PassReady(g)
+       \/ Fix(g) \/ Signal(g) \/ PassRead(g) \/ PassReady(g) \/ Recheck(g) \/ Undo(g)
 
 Env == HumanPush \/ OwnerReady \/ RequestChanges \/ Merge \/ \E sha \in 1..nextId : TestPasses(sha) \/ TestFails(sha)
 
