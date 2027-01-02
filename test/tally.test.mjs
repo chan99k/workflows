@@ -71,7 +71,30 @@ test('줄 댓글이 없는 지적의 답은 PR 댓글에서 읽고, 같은 번�
   assert.deepEqual([got.botFixed, got.botRejected], [1, 1])
 })
 
+test('수정, 반려, 미룸이 아닌 봇의 말은 앞의 답을 덮지 않는다', () => {
+  const reviewComments = [
+    { id: 1, user: { login: BOT }, body: '**[필수]** 지적\n\n<!-- abcdef0-1 -->' },
+    { id: 2, user: { login: BOT }, in_reply_to_id: 1, created_at: '2027-01-01T00:00:00Z', body: '1234567 에서 고쳤습니다. 조건을 바꿨습니다.' },
+    { id: 3, user: { login: BOT }, in_reply_to_id: 1, created_at: '2027-01-02T00:00:00Z', body: '확인했습니다. 감사합니다.' },
+  ]
+  const comments = [{ ...comment('- `abcdef0-1` 처리 중입니다.', BOT), created_at: '2027-01-03T00:00:00Z' }]
+  const got = tally([{ reviews: [review('abcdef0123', '필수')], comments, reviewComments }], { botLogin: BOT, ownerLogin: OWNER })
+  assert.deepEqual([got.botFixed, got.botRejected], [1, 0])
+})
+
 test('봇이 아닌 계정의 같은 문구는 봇 답글로 세지 않는다', () => {
   const got = run([review('abcdef0123', '필수')], [comment('- `abcdef0-1` 1234567 에서 고쳤습니다.', 'someone')])
   assert.equal(got.botFixed, 0)
+})
+
+test('봇의 답이 두 곳에 있으면 작성 시각이 늦은 답이 남고, 미룬 답은 앞의 수정을 거둔다', () => {
+  const reviewComments = [
+    { id: 1, user: { login: BOT }, body: '**[필수]** 지적\n\n<!-- abcdef0-1 -->' },
+    { id: 2, user: { login: BOT }, in_reply_to_id: 1, created_at: '2027-01-01T00:00:00Z', body: '1234567 에서 고쳤습니다. 처음 답' },
+    { id: 3, user: { login: BOT }, body: '**[제안]** 지적\n\n<!-- abcdef0-2 -->' },
+    { id: 4, user: { login: BOT }, in_reply_to_id: 3, created_at: '2027-01-01T00:00:00Z', body: '1234567 에서 고쳤습니다. 처음 답' },
+  ]
+  const comments = [{ ...comment('- `abcdef0-1` 반려합니다. 나중 답\n- `abcdef0-2` 후속으로 미룹니다. 나중 답', BOT), created_at: '2027-01-02T00:00:00Z' }]
+  const got = tally([{ reviews: [review('abcdef0123', '필수', '제안')], comments, reviewComments }], { botLogin: BOT, ownerLogin: OWNER })
+  assert.deepEqual([got.botFixed, got.botRejected], [0, 1])
 })
