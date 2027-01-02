@@ -235,6 +235,11 @@ export function cli(dir, args) {
         process.exit(1)
       }
       if (hook.act === 'owner-ready') setReady(state, OWNER)
+      // 이 호출만 실패한다. before 에 걸면 GitHub 에는 반영되지 않는다
+      if (hook.act === 'fail') {
+        save(dir, state)
+        process.exit(1)
+      }
     }
   }
   fire('before')

@@ -33,7 +33,7 @@ export function world(vars = {}) {
     return out
   }
   const head = () => git(['rev-parse', `refs/heads/${BRANCH}`])
-  const base = { ...env, REPO, PR: '1', BOT_LOGIN: BOT, REVIEWER_LOGIN: REVIEWER, OWNER_LOGIN: OWNER, BASE: 'main', MAX_BLOCKED: '2', STOP_FINDINGS: '1', SLACK_WEBHOOK_URL: '', RECOMPOSE_REMOTE: remote, PATH: `${dir}:${process.env.PATH}` }
+  const base = { ...env, REPO, PR: '1', BOT_LOGIN: BOT, REVIEWER_LOGIN: REVIEWER, OWNER_LOGIN: OWNER, BASE: 'main', MAX_BLOCKED: '2', STOP_FINDINGS: '1', SLACK_WEBHOOK_URL: vars.slack ?? '', RECOMPOSE_REMOTE: remote, PATH: `${dir}:${process.env.PATH}` }
   // App 이 head 를 옮겼는지. 끼워 넣은 사람의 push 는 hook 이 agent-pr 까지 돌린다
   const movedByApp = (before) => head() !== before && git(['log', '-1', '--format=%an', head()]) === BOT
   // script 하나를 돌리고 GITHUB_OUTPUT 을 돌려준다
