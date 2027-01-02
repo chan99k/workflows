@@ -23,7 +23,7 @@ test('소유자의 기록만 세고 나머지는 미기록이다', () => {
     comment('abcdef0-3 뒤집음'),
     comment('abcdef0-4 받음', 'someone'),
   ])
-  assert.deepEqual(got, { prs: 1, findings: 4, accepted: 1, rejected: 1, overturned: 1, unrecorded: 1, blockedRounds: 1 })
+  assert.deepEqual(got, { prs: 1, findings: 4, accepted: 1, rejected: 1, overturned: 1, unrecorded: 1, botFixed: 0, botRejected: 0, blockedRounds: 1 })
 })
 
 test('이유 없는 반려는 미기록, 같은 번호는 마지막 기록이 남는다', () => {
@@ -50,4 +50,28 @@ test('리뷰 App 으로 옮기기 전후의 리뷰를 함께 센다', () => {
   const next = { ...review('1234567abc', '제안'), user: { login: 'reviewer[bot]' } }
   const got = tally([{ reviews: [old, next], comments: [] }], { botLogin: [BOT, 'reviewer[bot]'], ownerLogin: OWNER })
   assert.equal(got.findings, 2)
+})
+
+test('봇의 수정, 반려 답글은 소유자 판정과 따로 센다', () => {
+  const reviewComments = [
+    { id: 1, user: { login: BOT }, body: '**[필수]** 지적\n\n<!-- abcdef0-1 -->' },
+    { id: 2, user: { login: BOT }, in_reply_to_id: 1, body: '1234567 에서 고쳤습니다. 조건을 바꿨습니다.\n<!-- agent-fix-reply -->' },
+    { id: 3, user: { login: BOT }, body: '**[제안]** 지적\n\n<!-- abcdef0-2 -->' },
+    { id: 4, user: { login: BOT }, in_reply_to_id: 3, body: '반려합니다. 의도한 동작입니다.\n<!-- agent-fix-reply -->' },
+  ]
+  const got = tally([{ reviews: [review('abcdef0123', '필수', '제안')], comments: [], reviewComments }], { botLogin: BOT, ownerLogin: OWNER })
+  assert.deepEqual([got.botFixed, got.botRejected, got.accepted, got.rejected, got.unrecorded], [1, 1, 0, 0, 2])
+})
+
+test('줄 댓글이 없는 지적의 답은 PR 댓글에서 읽고, 같은 번호는 마지막 답이 남는다', () => {
+  const got = run([review('abcdef0123', '필수', '제안')], [
+    comment('<!-- agent-fix -->\n- `abcdef0-1` 반려합니다. 처음 답\n- `abcdef0-2` 반려합니다. 이유', BOT),
+    comment('<!-- agent-fix -->\n- `abcdef0-1` 1234567 에서 고쳤습니다. 다시 고침', BOT),
+  ])
+  assert.deepEqual([got.botFixed, got.botRejected], [1, 1])
+})
+
+test('봇이 아닌 계정의 같은 문구는 봇 답글로 세지 않는다', () => {
+  const got = run([review('abcdef0123', '필수')], [comment('- `abcdef0-1` 1234567 에서 고쳤습니다.', 'someone')])
+  assert.equal(got.botFixed, 0)
 })
