@@ -154,38 +154,67 @@ test('머지 -> 남은 [적극] 을 후속 이슈에 적고 스레드에 링크�
 
 // 아래는 코드를 읽고 찾은 결함의 재현이다. 지금 동작을 그대로 단언하므로, 고치면 실패한다. 그때 기대값을 뒤집는다
 
-// ready 직전에 push 가 끼면 리뷰하지 않은 커밋이 ready 가 된다. 새 head 의 test 가 실패하면 되돌리는 실행이 없다
-const unreviewedReady = (w) => {
+// ready 직전에 push 가 끼면 전환 직후의 head 재확인이 draft 로 되돌리고 소유자를 부른다. 새 head 의 test 가 실패해도 남는다
+const recheckNotices = (w) => w.state().comments.filter((c) => c.body.startsWith('<!-- agent-ready-recheck -->'))
+const undoneReady = (w) => {
   w.testFails()
-  assert.ok(isReady(w))
-  assert.equal(w.reviewedPass(), false)
+  assert.equal(isReady(w), false)
+  assert.equal(recheckNotices(w).length, 1)
+  assert.ok(w.state().events.some((e) => e.type === 'ready'))
 }
 
-test('알려진 결함 1: publish 의 head 확인과 ready 사이의 push', () => {
+test('publish 의 head 확인과 ready 사이의 push -> draft 로 되돌리고 부른다', () => {
   const w = opened()
   const ctx = w.context()
   w.hook('before', '^pr ready 1', 'push')
   w.publish(ctx)
-  unreviewedReady(w)
+  undoneReady(w)
 })
 
-test('알려진 결함 2: apply 의 head 확인과 ready 사이의 push', () => {
+test('apply 의 head 확인과 ready 사이의 push -> draft 로 되돌리고 부른다', () => {
   const w = opened({ answerAll: 'true' })
   const published = w.review([finding('제안')])
   // ready 를 잇기 직전의 조회. 앞의 head 확인은 이미 지났다
   w.hook('before', '^pr edit 1 .*--add-reviewer', 'push')
   w.fix(published, 'rejected')
-  unreviewedReady(w)
+  undoneReady(w)
 })
 
-test('알려진 결함 3: ready 모드의 head 확인과 ready 사이의 push', () => {
+test('ready 모드의 head 확인과 ready 사이의 push -> draft 로 되돌리고 부른다', () => {
   const w = fixedOnce()
   w.review()
   const ctx = w.context()
   assert.equal(ctx.mode, 'ready')
   w.hook('before', '^pr ready 1', 'push')
   w.publish(ctx)
-  unreviewedReady(w)
+  undoneReady(w)
+})
+
+test('agent-pr 이 먼저 되돌렸어도 새 push 가 끼었으면 부른다', () => {
+  const w = opened()
+  const ctx = w.context()
+  w.hook('after', '^pr ready 1', 'push')
+  w.publish(ctx)
+  assert.equal(isReady(w), false)
+  assert.equal(recheckNotices(w).length, 1)
+  assert.equal(w.state().events.filter((e) => e.type === 'draft').length, 1)
+})
+
+test('새 push 뒤에 소유자가 직접 ready 로 바꾼 PR 은 되돌리지 않는다', () => {
+  const w = opened()
+  const ctx = w.context()
+  w.hook('after', '^pr ready 1', 'push')
+  w.hook('after', '^pr ready 1', 'owner-ready')
+  w.publish(ctx)
+  assert.equal(recheckNotices(w).length, 1)
+  assert.ok(isReady(w))
+})
+
+test('head 가 그대로면 ready 뒤에 아무것도 남기지 않는다', () => {
+  const w = opened()
+  w.review()
+  assert.ok(isReady(w))
+  assert.equal(recheckNotices(w).length, 0)
 })
 
 test('재정돈한 head 의 test 가 실패하면 소유자를 부른다', () => {

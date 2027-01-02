@@ -28,14 +28,18 @@ TLA2TOOLS=/path/to/tla2tools.jar spec/run.sh
 
 | 번호 | 내용 | cfg | 상태 |
 |---|---|---|---|
-| 1 | publish 의 head 확인과 ready 사이의 push | `fail-1-publish-race` | 미해결 |
-| 2 | 자동 수정 뒤 모든 지적에 답한 경로에서, apply 가 head 를 확인한 뒤 ready 로 바꾸기 전에 사람이 push 하면 리뷰받지 않은 head 가 ready 가 된다 | `fail-2-apply-race` | 미해결 |
-| 3 | soft reset 으로 커밋을 다시 만든 head 의 test 가 통과한 뒤, ready 모드가 head 를 확인하고 ready 로 바꾸기 전에 사람이 push 하면 리뷰받지 않은 head 가 ready 가 된다 | `fail-3-ready-race` | 미해결 |
+| 1 | publish 의 head 확인과 ready 사이의 push | `fail-1-publish-race` | 완화 |
+| 2 | 자동 수정 뒤 모든 지적에 답한 경로에서, apply 가 head 를 확인한 뒤 ready 로 바꾸기 전에 사람이 push 하면 리뷰받지 않은 head 가 ready 가 된다 | `fail-2-apply-race` | 완화 |
+| 3 | soft reset 으로 커밋을 다시 만든 head 의 test 가 통과한 뒤, ready 모드가 head 를 확인하고 ready 로 바꾸기 전에 사람이 push 하면 리뷰받지 않은 head 가 ready 가 된다 | `fail-3-ready-race` | 완화 |
 | 4 | soft reset 으로 커밋을 다시 만든 head 의 test 가 실패하면 소유자를 부르지 않고 draft 로 멈춘다 | `fail-4-silent-testfail` (고치기 전), `pass-fix-4` | 고침 |
 | 5 | 브랜치를 옮긴 직후 취소되면 리뷰 게시 없이 ready | `fail-5-cancel`, `fail-settled-ready` | 미해결 |
 | 6 | 옛 test 의 늦은 성공이 지금 리뷰를 취소 | `fail-6-silent-race` (고치기 전), `pass-fix-6` | 고침 |
 
-`NotifyBotHead`, `CancelOldTest` 가 4, 6 의 수정입니다. `fail-4`, `fail-6` 은 두 값을 끈 고치기 전 동작이고, 나머지 cfg 는 켠 지금 동작입니다. `pass-fix-6` 은 다른 경로(결함 1 계열, 소유자의 개입)를 빼려고 반려 답글, Request changes, 소유자 ready 를 끕니다. 켜면 답글 재리뷰가 새 push 와 겹쳐 게시해 통과 리뷰만 있는 draft 로 남는 반례가 나옵니다(결함 1 의 다른 결과).
+`NotifyBotHead`, `CancelOldTest` 가 4, 6 의 수정이고 `RecheckReady` 는 1, 2, 3 의 완화입니다(ready 직후 head 를 다시 보고, 움직였으면 draft 로 되돌리고 소유자를 부름). `fail-4`, `fail-6`, `fail-reply-stall` 은 해당 값을 끈 고치기 전 동작이고, 나머지 cfg 는 켠 지금 동작입니다.
+
+1, 2, 3 은 잠깐 ready 가 되었다가 되돌아오므로 `fail-1` ~ `fail-3` 은 여전히 반례를 냅니다. ready 와 재확인 사이에 머지하거나 그 사이에 실행이 취소되면 되돌리지 못할 수 있습니다.
+
+`pass-fix-6` 은 답글 재리뷰와 Request changes 를 켠 채 `NoSilentStall` 을 봅니다. test 실패와 소유자 ready 는 끕니다. 소유자가 Ready 를 누른 것을 agent-pr 이 되돌려 조용히 멈추는 경로는 답글 재리뷰와 무관하게 남아 있습니다.
 
 6 을 `agent-review` 의 group 에 head sha 를 더하는 방법으로 고치면, 새 push 가 옛 게시 실행을 취소하지 못해 옛 실행의 ready 가 지금 head 에 적용되는 반례가 나와 사용하지 않았습니다.
 
@@ -49,8 +53,9 @@ TLA2TOOLS=/path/to/tla2tools.jar spec/run.sh
 | `PublishDecide` ~ `PublishApply` | `actions/publish` | 리뷰 중 새 push, 소유자가 ready, 결함 1 |
 | `Fix`, `Signal` | `actions/fix-apply/apply.mjs` | 자동 수정, 반려 답글 |
 | `PassRead`, `PassReady` | `actions/fix-apply/apply.mjs` | 모든 지적에 답하기, 결함 2 |
-| `ReadyRead`, `ReadyGo` | `actions/publish` (mode=ready) | 재정돈, 결함 3 |
+| `ReadyRead`, `ReadyGo` | `actions/publish` (mode=ready) | soft reset 으로 커밋 다시 만들기, 결함 3 |
 | `ContextChanges`, `ApplyChanges` | `actions/fix-apply/changes.mjs` | Request changes |
+| `Recheck`, `Undo` | `lib/ready.mjs` | ready 사이의 push |
 | `TestFails` | `agent-review.yml` 의 fix-failed | 자동 수정 커밋의 test 실패, 결함 4 |
 | `TestPasses` 의 취소 | `self-agent-review.yml` 의 concurrency | 결함 5, 6 |
 | `MergeCheck` | `actions/merge-check` | `test/merged.test.mjs` |
@@ -58,6 +63,6 @@ TLA2TOOLS=/path/to/tla2tools.jar spec/run.sh
 ## 가정과 빼놓은 것
 
 - concurrency group 은 브랜치, 이벤트, 결과로 나뉩니다. test 성공 실행은 도는 실행을 취소하고, 답글과 Request changes 실행은 하나만 기다립니다. 취소는 어느 걸음에서든 일어난다고 봅니다
-- 재정돈은 "tree 는 같고 sha 만 바뀐다, head 가 그대로일 때만 옮긴다, 건너뛸 수 있다" 로만 적었습니다. 구현 방법(API, `git reset --soft`)과 무관합니다
+- soft reset 으로 커밋을 다시 만드는 걸음은 "tree 는 같고 sha 만 바뀐다, head 가 그대로일 때만 옮긴다, 건너뛸 수 있다" 로만 적었습니다. 구현 방법(API, `git reset --soft`)과 무관합니다
 - 지적은 낱개가 아니라 회차의 결과(지적 없음, 지적 있음, 막힘, 오류)로 적었습니다
-- 모델에 없는 것: PR 본문 형식, `.github` 변경(manual), 쌓인 PR, 옛 리뷰 접기, 스레드 하나하나의 매칭, 재정돈을 건너뛴 이유를 남기는 댓글, 답글 옮기기(relay), 알림 전송 실패
+- 모델에 없는 것: PR 본문 형식, `.github` 변경(manual), 쌓인 PR, 옛 리뷰 접기, 스레드 하나하나의 매칭, soft reset 을 건너뛴 이유를 남기는 댓글, 답글 옮기기(relay), 알림 전송 실패
